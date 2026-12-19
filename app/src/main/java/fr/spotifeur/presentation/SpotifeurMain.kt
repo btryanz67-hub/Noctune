@@ -287,6 +287,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                 surfaceColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f),
                                 refractionHeightPx = with(density) { 22.dp.toPx() },
                                 refractionAmountPx = with(density) { 40.dp.toPx() },
+                                chromaticAberration = 0.5f,
                             ) { navBarContent() }
                         }
                     }

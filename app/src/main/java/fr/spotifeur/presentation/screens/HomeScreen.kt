@@ -53,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +63,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -75,6 +77,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import fr.noctune.design.NoctuneGreeting
+import fr.noctune.design.NoctuneMood
+import fr.noctune.design.NoctuneMoodChips
+import fr.noctune.design.NoctuneStreakCard
+import fr.noctune.design.noctuneStreak
 import fr.spotifeur.R
 import fr.spotifeur.utils.formatSongCount
 import fr.spotifeur.SpotifeurModel
@@ -85,6 +92,9 @@ import fr.spotifeur.data.preferences.CollagePattern
 import fr.spotifeur.presentation.components.AlbumArtCollage
 import androidx.compose.ui.res.stringResource
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import fr.spotifeur.data.preferences.HomeShelf
 import fr.spotifeur.data.preferences.ShelfStyle
 import fr.spotifeur.presentation.components.HomeGradientTopBar
@@ -137,6 +147,24 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val hasSong by ui.stablePlayerStateHasSong()
     val navBarCompactMode by ui.navBarCompactMode.collectAsStateWithLifecycle()
     val content = library.content
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val history by model.listeningHistory.entries.collectAsStateWithLifecycle()
+    val streak = remember(history) { noctuneStreak(history.map { it.playedAt }) }
+    val quickPicks = remember(pins, recent, youTubeHome) {
+        (pins + recent + youTubeHome).filter { it.kind == MusicKind.Track }.distinctBy { it.id }.take(8)
+    }
+    val quickPicksTitle = stringResource(R.string.home_quick_picks)
+    // A mood plays a YouTube Music search for it, anonymously like the rest of the guest mode.
+    val playMood: (NoctuneMood) -> Unit = { mood ->
+        scope.launch {
+            val tracks = runCatching {
+                withContext(Dispatchers.IO) { fr.spotifeur.data.youtube.YouTubeMusic.searchSongs(mood.query) }
+            }.getOrDefault(emptyList())
+            val first = tracks.firstOrNull()
+            if (first != null) ui.playSongs(tracks.map { it.toSong() }, first.toSong(), context.getString(mood.labelRes))
+        }
+    }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val scrollThresholdPx = remember(density) { with(density) { 180.dp.toPx() } }
@@ -177,6 +205,18 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                     ),
                     verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
+                    item(key = "noctune_greeting", contentType = "greeting") { NoctuneGreeting() }
+                    item(key = "noctune_moods", contentType = "moods") { NoctuneMoodChips(onPick = playMood) }
+                    if (quickPicks.isNotEmpty()) item(key = "noctune_quick_picks", contentType = "quick_picks") {
+                        QuickPicks(
+                            title = quickPicksTitle,
+                            picks = quickPicks,
+                            ui = ui,
+                            onClick = { ui.playSongs(quickPicks.map { it.toSong() }, it.toSong(), quickPicksTitle) },
+                            onLongPress = showOptions,
+                        )
+                    }
+                    item(key = "noctune_streak", contentType = "streak") { NoctuneStreakCard(streak) }
                     if (content == null && library.loading) {
                         item(key = "library_loading") {
                             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -301,6 +341,28 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeShelf(
             if (title != null) SectionHeader(title, openAll)
             ShelfItems(items, style, ui, onClick, onLongPress) { item, modifier ->
                 PinnedPill(item, ui, modifier, { onClick(item) }, { onLongPress(item) })
+            }
+        }
+    }
+}
+
+/** The first picks as a two column grid of artwork tinted pills. */
+@Composable
+private fun QuickPicks(
+    title: String,
+    picks: List<Music>,
+    ui: PlayerViewModel,
+    onClick: (Music) -> Unit,
+    onLongPress: (Music) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader(title, null)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            picks.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { item -> PinnedPill(item, ui, Modifier.weight(1f), { onClick(item) }, { onLongPress(item) }) }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
             }
         }
     }

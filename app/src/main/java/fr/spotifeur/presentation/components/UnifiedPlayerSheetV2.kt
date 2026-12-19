@@ -723,6 +723,7 @@ fun UnifiedPlayerSheetV2(
                                                 blurRadiusPx = glassBlurPx,
                                                 refractionHeightPx = glassRefractionHeightPx,
                                                 refractionAmountPx = glassRefractionAmountPx,
+                                                chromaticAberration = 0.4f,
                                             )
                                         },
                                         specular = { PrismalSpecular(width = 1.2.dp, alpha = 0.9f) },

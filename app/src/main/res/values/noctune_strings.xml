@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_greeting_morning">Good morning</string>
+    <string name="home_greeting_midday">Good afternoon</string>
+    <string name="home_greeting_afternoon">Good afternoon</string>
+    <string name="home_greeting_night">Good evening</string>
+    <string name="home_quick_picks">Quick picks</string>
+    <string name="mood_energy">Energy</string>
+    <string name="mood_chill">Chill</string>
+    <string name="mood_focus">Focus</string>
+    <string name="mood_sad">Sad</string>
+    <string name="mood_workout">Workout</string>
+    <plurals name="home_streak_days">
+        <item quantity="one">%1$d day streak</item>
+        <item quantity="other">%1$d day streak</item>
+    </plurals>
+    <string name="home_streak_start">Listen today to start a streak</string>
+    <string name="home_streak_keep">Listen today to keep it going</string>
+</resources>
