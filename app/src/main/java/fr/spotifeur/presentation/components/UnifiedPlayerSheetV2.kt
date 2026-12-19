@@ -707,7 +707,13 @@ fun UnifiedPlayerSheetV2(
                                     }
                                     .drawPrismalGlass(
                                         backdrop = glassLayer,
-                                        shape = { PrismalRoundedRectangle(overallSheetTopCornerRadiusProvider()) },
+                                        // One radius for all corners: the smaller of the card's two, so the glass covers the whole card
+                                        // (the card clip still rounds the top corners) and no colour shows past the bottom corners.
+                                        shape = {
+                                            PrismalRoundedRectangle(
+                                                minOf(overallSheetTopCornerRadiusProvider(), playerContentActualBottomRadiusProvider())
+                                            )
+                                        },
                                         effects = {
                                             applyPrismalGlassEffects(
                                                 density = density,

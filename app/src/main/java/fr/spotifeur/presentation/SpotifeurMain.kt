@@ -284,7 +284,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                 modifier = Modifier.fillMaxSize(),
                                 shape = { PrismalRoundedRectangle(animatedNavBarCornerRadius.value) },
                                 blurRadius = 10.dp,
-                                surfaceColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.38f),
+                                surfaceColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.28f),
                                 refractionHeightPx = with(density) { 14.dp.toPx() },
                                 refractionAmountPx = with(density) { 24.dp.toPx() },
                             ) { navBarContent() }
