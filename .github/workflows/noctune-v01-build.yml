@@ -17,6 +17,8 @@ permissions:
 jobs:
   debug-build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # needed to attach the APK to a draft release
     steps:
       - name: Checkout source
         uses: actions/checkout@v5
@@ -45,3 +47,16 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      # A plain .apk download, no zip to extract. A draft release is only visible to the repository owner.
+      - name: Attach the APK to a draft release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHORT="${GITHUB_SHA::7}"
+          cp app/build/outputs/apk/debug/app-debug.apk "Noctune-debug-${SHORT}.apk"
+          gh release create "build-${{ github.run_number }}" "Noctune-debug-${SHORT}.apk" \
+            --draft --prerelease --target "$GITHUB_SHA" \
+            --title "Noctune debug build ${{ github.run_number }} (${SHORT})" \
+            --notes "Debug APK without the Spotify native runtime. Draft release, visible only to the repository owner."
