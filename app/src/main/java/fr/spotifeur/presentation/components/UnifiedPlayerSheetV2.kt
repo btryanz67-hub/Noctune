@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.layout
 import com.styropyr0.prismal.drawPrismalGlass
 import com.styropyr0.prismal.effects.applyPrismalGlassEffects
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import com.styropyr0.prismal.specular.PrismalSpecular
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -690,9 +691,9 @@ fun UnifiedPlayerSheetV2(
                         if (glassLayer != null && !disableBlurAllOver) {
                             // Liquid glass behind the collapsed mini player: it blurs and refracts the screen
                             // behind it, tinted with the album colours, and fades out as the sheet expands.
-                            val glassBlurPx = with(density) { 12.dp.toPx() }
-                            val glassRefractionHeightPx = with(density) { 12.dp.toPx() }
-                            val glassRefractionAmountPx = with(density) { 20.dp.toPx() }
+                            val glassBlurPx = with(density) { 6.dp.toPx() }
+                            val glassRefractionHeightPx = with(density) { 18.dp.toPx() }
+                            val glassRefractionAmountPx = with(density) { 32.dp.toPx() }
                             Box(
                                 modifier = Modifier
                                     .layout { measurable, constraints ->
@@ -724,9 +725,10 @@ fun UnifiedPlayerSheetV2(
                                                 refractionAmountPx = glassRefractionAmountPx,
                                             )
                                         },
+                                        specular = { PrismalSpecular(width = 1.2.dp, alpha = 0.9f) },
                                         depthShadow = null,
                                         onDrawSurface = {
-                                            drawRect(brush = playerAreaBrush, alpha = 0.55f)
+                                            drawRect(brush = playerAreaBrush, alpha = 0.35f)
                                         }
                                     )
                             )
