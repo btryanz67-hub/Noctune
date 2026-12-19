@@ -5,25 +5,30 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
 private val NoctuneFallbackDark = darkColorScheme()
+private val NoctuneFallbackLight = lightColorScheme()
 
+/** Material 3 theme foundation for Noctune. */
 @Composable
 fun NoctuneTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
     useSystemDynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val colorScheme = when {
-        useSystemDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        useSystemDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme ->
             dynamicDarkColorScheme(context)
-        else -> NoctuneFallbackDark
+        useSystemDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            dynamicLightColorScheme(context)
+        darkTheme -> NoctuneFallbackDark
+        else -> NoctuneFallbackLight
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
-    )
+    MaterialTheme(colorScheme = colorScheme, content = content)
 }
