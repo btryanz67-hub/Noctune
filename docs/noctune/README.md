@@ -9,13 +9,13 @@ Noctune is a community-maintained Spotifeur-derived Android music player project
 - Establish a Material 3 theme and lightweight glass surface primitive.
 - Keep visual effects GPU-conscious; avoid applying expensive blur to large scrolling areas.
 
-The design package is currently a foundation and is not yet wired into the app's root UI. The existing upstream app identity and package remain unchanged in this milestone so authentication, deep links, and integrations are not broken prematurely.
+`NoctuneTheme` is wired into `MainActivity`. It wraps the upstream `SpotifeurTheme` (font, status bar, system dynamic colour, album-art colours) and adds translucent surface containers, larger corners and the standard Material motion scheme. Glass opacity is tuned in `NoctuneGlassAlpha`; pass `glass = false` to turn the effect off. The result has not been compiled yet: check the GitHub Actions build. The existing upstream app identity and package remain unchanged in this milestone so authentication, deep links, and integrations are not broken prematurely.
 
 ## Design direction
 
 - Elegant translucent Liquid Glass surfaces layered on Material 3.
 - Smooth, restrained motion with minimal unnecessary recomposition.
-- Album-art-derived accent colors are planned; v0.1 currently uses Android system Dynamic Color as a temporary theme source.
+- Accent colours come from upstream: album-art screens keep their own album-derived scheme, everything else follows the system Dynamic Color.
 
 ## Build note
 
