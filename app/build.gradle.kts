@@ -84,7 +84,7 @@ dependencies {
     // UI building blocks.
     implementation("androidx.navigation:navigation-compose:2.9.8")
     // Liquid glass (AGSL blur and refraction), MIT: https://github.com/styropyr0/PrismalAGSL
-    implementation("com.github.styropyr0:Prismal:v1.0.8")
+    implementation("com.github.styropyr0:PrismalAGSL:Prismal:v1.0.8")
     implementation("androidx.palette:palette-ktx:1.0.0")
     implementation("androidx.graphics:graphics-shapes:1.1.0")
     implementation("com.google.android.material:material:1.13.0")
