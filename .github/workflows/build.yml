@@ -54,5 +54,5 @@ jobs:
       - name: Upload APK (without the native engine)
         uses: actions/upload-artifact@v4
         with:
-          name: spotifeur-debug-no-engine
+          name: noctune-debug-no-engine
           path: app/build/outputs/apk/debug/app-debug.apk
