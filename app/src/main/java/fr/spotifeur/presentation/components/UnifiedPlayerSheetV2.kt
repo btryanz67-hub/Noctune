@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.layout.layout
+import com.styropyr0.prismal.drawPrismalGlass
+import com.styropyr0.prismal.effects.applyPrismalGlassEffects
+import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -485,6 +488,8 @@ fun UnifiedPlayerSheetV2(
     // Lit at the top behind the cover, the plain background from the title down. Measured in
     // pixels from the card's top so the mini player shows the top of the same gradient.
     val playerAreaGlowEndPx = with(density) { (containerHeight * 0.5f).toPx() }
+    val glassLayer = fr.noctune.design.LocalNoctuneGlassLayer.current
+    val disableBlurAllOver by playerViewModel.disableBlurAllOver.collectAsStateWithLifecycle()
     val playerAreaBrush = remember(playerAreaGlow, playerAreaBackground, playerAreaGlowEndPx) {
         Brush.verticalGradient(
             colors = listOf(playerAreaGlow, playerAreaBackground),
@@ -682,6 +687,44 @@ fun UnifiedPlayerSheetV2(
                                 contentDescription = playerSheetSemanticsDescription
                             }
                     ) {
+                        if (glassLayer != null && !disableBlurAllOver) {
+                            // Liquid glass behind the collapsed mini player: it blurs and refracts the screen
+                            // behind it, tinted with the album colours, and fades out as the sheet expands.
+                            val glassBlurPx = with(density) { 12.dp.toPx() }
+                            val glassRefractionHeightPx = with(density) { 12.dp.toPx() }
+                            val glassRefractionAmountPx = with(density) { 20.dp.toPx() }
+                            Box(
+                                modifier = Modifier
+                                    .layout { measurable, constraints ->
+                                        val heightPx = playerContentAreaHeightPxProvider().toInt().coerceAtLeast(0)
+                                        val placeable = measurable.measure(
+                                            androidx.compose.ui.unit.Constraints.fixed(constraints.maxWidth, heightPx)
+                                        )
+                                        layout(constraints.maxWidth, heightPx) { placeable.placeRelative(0, 0) }
+                                    }
+                                    .graphicsLayer {
+                                        alpha = (1f - playerContentExpansionFraction.value * 4f).coerceIn(0f, 1f)
+                                    }
+                                    .drawPrismalGlass(
+                                        backdrop = glassLayer,
+                                        shape = { PrismalRoundedRectangle(overallSheetTopCornerRadiusProvider()) },
+                                        effects = {
+                                            applyPrismalGlassEffects(
+                                                density = density,
+                                                adaptiveLuminance = false,
+                                                luminance = 0.5f,
+                                                blurRadiusPx = glassBlurPx,
+                                                refractionHeightPx = glassRefractionHeightPx,
+                                                refractionAmountPx = glassRefractionAmountPx,
+                                            )
+                                        },
+                                        depthShadow = null,
+                                        onDrawSurface = {
+                                            drawRect(brush = playerAreaBrush, alpha = 0.55f)
+                                        }
+                                    )
+                            )
+                        }
                         UnifiedPlayerMiniAndFullLayers(
                             currentSong = infrequentPlayerState.currentSong,
                             miniPlayerScheme = miniPlayerScheme,

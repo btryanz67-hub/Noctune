@@ -186,6 +186,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
     // The main content is recorded here; the navigation bar draws liquid glass over it.
     val glassLayer = rememberPrismalGlassLayer()
     CompositionLocalProvider(
+        fr.noctune.design.LocalNoctuneGlassLayer provides glassLayer,
         LocalAppHapticsConfig provides remember(hapticsEnabled) { AppHapticsConfig(enabled = hapticsEnabled) },
         LocalHapticFeedback provides scopedHaptics,
     ) {
