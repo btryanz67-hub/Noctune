@@ -37,11 +37,21 @@ jobs:
       - name: Build debug APK without proprietary native runtime
         run: ./gradlew :app:assembleDebug -PnativeRuntime=false --no-daemon
 
+      - name: Verify APK alignment, signature, package and checksum
+        run: |
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          "$BUILD_TOOLS/zipalign" -c -v 4 "$APK"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | head -n 12
+          sha256sum "$APK" | tee app/build/outputs/apk/debug/SHA256SUMS.txt
+
       - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: noctune-v0.1-debug-no-native-runtime
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*
           if-no-files-found: error
           retention-days: 14
