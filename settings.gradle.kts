@@ -15,6 +15,7 @@ dependencyResolutionManagement {
             content {
                 includeGroup("com.github.racra")
                 includeGroup("com.github.styropyr0")
+                includeGroup("com.github.styropyr0.PrismalAGSL")
             }
         }
     }
