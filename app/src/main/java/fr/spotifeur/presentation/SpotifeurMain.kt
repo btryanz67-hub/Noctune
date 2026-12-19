@@ -30,6 +30,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import com.styropyr0.prismal.PrismalGlassSurface
+import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import com.styropyr0.prismal.sources.prismalGlassLayer
+import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -179,6 +183,8 @@ fun SpotifeurMain(model: SpotifeurModel) {
     val rootView = LocalView.current
     LaunchedEffect(hapticsEnabled, rootView) { rootView.rootView?.isHapticFeedbackEnabled = hapticsEnabled }
     val scopedHaptics = remember(platformHaptics, hapticsEnabled) { if (hapticsEnabled) platformHaptics else NoOpHapticFeedback }
+    // The main content is recorded here; the navigation bar draws liquid glass over it.
+    val glassLayer = rememberPrismalGlassLayer()
     CompositionLocalProvider(
         LocalAppHapticsConfig provides remember(hapticsEnabled) { AppHapticsConfig(enabled = hapticsEnabled) },
         LocalHapticFeedback provides scopedHaptics,
@@ -251,20 +257,37 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                 }
                                 shape = navBarShapeCache.get(this, topDp.toPx(), bottomDp.toPx(), useSmoothCorners)
                                 clip = true
-                                shadowElevation = navBarElevationPx
+                                shadowElevation = if (disableBlurAllOver) navBarElevationPx else 0f
                             },
-                        color = NavigationBarDefaults.containerColor
+                        color = if (disableBlurAllOver) NavigationBarDefaults.containerColor else androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface
                     ) {
-                        PlayerInternalNavigationBar(
-                            navController = navController,
-                            navItems = commonNavItems,
-                            currentRoute = currentRoute,
-                            navBarStyle = navBarStyle,
-                            compactMode = navBarCompactMode,
-                            bottomBarPadding = bottomBarPadding,
-                            onSearchIconDoubleTap = {},
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        val navBarContent: @Composable () -> Unit = {
+                            PlayerInternalNavigationBar(
+                                navController = navController,
+                                navItems = commonNavItems,
+                                currentRoute = currentRoute,
+                                navBarStyle = navBarStyle,
+                                compactMode = navBarCompactMode,
+                                bottomBarPadding = bottomBarPadding,
+                                onSearchIconDoubleTap = {},
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        if (disableBlurAllOver) {
+                            navBarContent()
+                        } else {
+                            // Liquid glass: blurs and refracts the screen behind the bar. A light tint keeps icons readable.
+                            PrismalGlassSurface(
+                                backdrop = glassLayer,
+                                modifier = Modifier.fillMaxSize(),
+                                shape = { PrismalRoundedRectangle(animatedNavBarCornerRadius.value) },
+                                blurRadius = 10.dp,
+                                surfaceColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.38f),
+                                refractionHeightPx = with(density) { 14.dp.toPx() },
+                                refractionAmountPx = with(density) { 24.dp.toPx() },
+                            ) { navBarContent() }
+                        }
                     }
                 }
             }
@@ -308,6 +331,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                             }
                         }
                     }
+                    .prismalGlassLayer(glassLayer)
             ) {
                 AppNavigation(
                     model = model,

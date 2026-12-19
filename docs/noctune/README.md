@@ -20,3 +20,7 @@ Noctune is a community-maintained Spotifeur-derived Android music player project
 ## Build note
 
 The upstream project has a locally supplied Spotify native runtime requirement for standard builds. Do not commit Spotify APK/APKM files, extracted binaries, credentials, or other proprietary artifacts. Follow the upstream build instructions and provide required artifacts locally.
+
+## Third-party
+
+- [PrismalAGSL](https://github.com/styropyr0/PrismalAGSL) (MIT) draws the liquid glass navigation bar.
