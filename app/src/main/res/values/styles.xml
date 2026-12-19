@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name" translatable="false">Spotifeur</string>
+    <string name="app_name" translatable="false">Noctune</string>
     <style name="Theme.Spotifeur" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#15131B</item>
         <item name="android:windowLightStatusBar">false</item>
