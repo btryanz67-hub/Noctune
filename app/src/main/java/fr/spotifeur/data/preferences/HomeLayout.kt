@@ -6,6 +6,7 @@ import org.json.JSONObject
 /** The shelves the home screen can show. */
 enum class HomeShelf(val key: String, val styles: List<ShelfStyle>, val counts: Boolean = true) {
     PINS("pins", listOf(ShelfStyle.COLLAGE, ShelfStyle.PILLS, ShelfStyle.CAROUSEL, ShelfStyle.GRID, ShelfStyle.LIST)),
+    YOUTUBE_HOME("youtube_home", listOf(ShelfStyle.CAROUSEL, ShelfStyle.LARGE, ShelfStyle.GRID, ShelfStyle.LIST, ShelfStyle.PILLS)),
     RECENT("recent", listOf(ShelfStyle.CAROUSEL, ShelfStyle.LARGE, ShelfStyle.GRID, ShelfStyle.LIST, ShelfStyle.PILLS)),
     DOWNLOADS("downloads", listOf(ShelfStyle.CAROUSEL, ShelfStyle.LARGE, ShelfStyle.GRID, ShelfStyle.LIST, ShelfStyle.PILLS)),
     LIKED("liked", listOf(ShelfStyle.CARD), counts = false),
@@ -44,6 +45,7 @@ object HomeLayout {
 
     val DEFAULT: List<ShelfConfig> = listOf(
         ShelfConfig(HomeShelf.PINS, true, ShelfStyle.COLLAGE, 50),
+        ShelfConfig(HomeShelf.YOUTUBE_HOME, true, ShelfStyle.CAROUSEL, 20),
         ShelfConfig(HomeShelf.RECENT, false, ShelfStyle.CAROUSEL, 10),
         ShelfConfig(HomeShelf.DOWNLOADS, true, ShelfStyle.CAROUSEL, 20),
         ShelfConfig(HomeShelf.LIKED, true, ShelfStyle.CARD, 1),

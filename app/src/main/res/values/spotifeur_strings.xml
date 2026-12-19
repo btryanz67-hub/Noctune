@@ -275,6 +275,7 @@
     <string name="google_signin_retry">Try again</string>
     <string name="google_session_closed">Google closed the YouTube Music session. Connect the account again in Settings → Accounts.</string>
     <string name="home_youtube_playlists">YouTube Music playlists</string>
+    <string name="home_youtube_home">Recommended on YouTube Music</string>
     <string name="youtube_playlist_account">On my YouTube Music account</string>
     <string name="youtube_playlist_public">Public</string>
     <string name="youtube_playlist_edit">Edit YouTube Music playlist</string>

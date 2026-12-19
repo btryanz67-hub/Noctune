@@ -122,6 +122,17 @@ object YouTubeMusic {
         return YouTubePlaylist(id, title, image, tracks.take(limit))
     }
 
+    /**
+     * The home feed that YouTube Music shows without an account: the quick picks and the songs of its
+     * carousels. Falls back to a search when the feed has too few songs (a refused or changed feed).
+     */
+    fun home(limit: Int = 30): List<Music> {
+        val feed = runCatching { musicRequest("browse", JSONObject().put("browseId", "FEmusic_home")) }.getOrNull()
+        val tracks = feed?.let { (parseTrackRows(it) + parseTwoRowTracks(it)).distinctBy(Music::id) }.orEmpty()
+        if (tracks.size >= HOME_MINIMUM) return tracks.take(limit)
+        return (tracks + searchSongs("top hits")).distinctBy(Music::id).take(limit)
+    }
+
     /** A catalogue request for the album, artist and track pages. */
     internal fun browseRequest(endpoint: String, body: JSONObject): JSONObject = musicRequest(endpoint, body)
 
@@ -341,6 +352,30 @@ object YouTubeMusic {
 
 private val DURATION = Regex("""^\d{1,2}(:\d{2}){1,2}$""")
 private val TYPE_LABELS = setOf("Song", "Video", "Episode")
+private const val HOME_MINIMUM = 6
+
+/** Songs and videos shown as square cards (carousels), which carry a watch endpoint rather than a browse one. */
+internal fun parseTwoRowTracks(response: JSONObject): List<Music> {
+    val rows = ArrayList<Music>()
+    walkJson(response) { node ->
+        val item = node.optJSONObject("musicTwoRowItemRenderer") ?: return@walkJson
+        val videoId = item.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")?.optString("videoId")
+            ?.takeIf(String::isNotBlank) ?: return@walkJson
+        val title = item.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
+            ?.takeIf(String::isNotBlank) ?: return@walkJson
+        val runs = item.optJSONObject("subtitle")?.optJSONArray("runs")
+        val parts = (0 until (runs?.length() ?: 0)).mapNotNull { runs?.optJSONObject(it)?.optString("text") }
+            .filter { it.isNotBlank() && it != " • " && it !in TYPE_LABELS }
+        val thumbnails = item.optJSONObject("thumbnailRenderer")?.optJSONObject("musicThumbnailRenderer")
+            ?.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+        val image = thumbnails?.optJSONObject(thumbnails.length() - 1)?.optString("url")?.takeIf(String::isNotBlank)
+        rows += Music(
+            id = YTM_TRACK_PREFIX + videoId, title = title, subtitle = parts.firstOrNull().orEmpty(),
+            kind = MusicKind.Track, imageUrl = largestYouTubeImage(image, videoId),
+        )
+    }
+    return rows
+}
 private const val ALBUM_PAGE = "MUSIC_PAGE_TYPE_ALBUM"
 
 internal fun walkJson(node: Any?, visit: (JSONObject) -> Unit) {

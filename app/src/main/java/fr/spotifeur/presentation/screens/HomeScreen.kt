@@ -117,6 +117,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val settings by ui.settings.collectAsStateWithLifecycle()
     val localPlaylists by model.localPlaylists.collectAsStateWithLifecycle()
     val youTubePlaylists by model.youTubePlaylists.collectAsStateWithLifecycle()
+    val youTubeHome by model.youTubeHome.collectAsStateWithLifecycle()
     val localBadge = stringResource(R.string.badge_local)
     val playlistsTitle = stringResource(R.string.home_playlists)
     val albumsTitle = stringResource(R.string.home_albums)
@@ -125,6 +126,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val localFiles by model.localTracks.collectAsStateWithLifecycle()
     val shelfTitles = mapOf(
         HomeShelf.PINS to stringResource(R.string.home_pins),
+        HomeShelf.YOUTUBE_HOME to stringResource(R.string.home_youtube_home),
         HomeShelf.RECENT to stringResource(R.string.home_recent),
         HomeShelf.MULTI_SERVICE to stringResource(R.string.home_multi_service),
         HomeShelf.SPOTIFY_PLAYLISTS to stringResource(R.string.home_spotify_playlists),
@@ -212,6 +214,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                         }
                         val (items, openAll) = when (config.shelf) {
                             HomeShelf.PINS -> pins to null
+                            HomeShelf.YOUTUBE_HOME -> youTubeHome to null
                             HomeShelf.RECENT -> recent to null
                             HomeShelf.DOWNLOADS -> downloads.values.filter { it.isComplete }.map { it.collection.item } to openTab(fr.spotifeur.data.model.LibraryTabId.DOWNLOADS)
                             HomeShelf.LIKED -> emptyList<Music>() to null

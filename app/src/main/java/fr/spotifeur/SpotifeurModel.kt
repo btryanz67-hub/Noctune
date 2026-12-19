@@ -130,8 +130,8 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private var accountJob: Job? = null
     private val mutableAccount = MutableStateFlow(AccountUi())
     val account = mutableAccount.asStateFlow()
-    /** The app is used without a Spotify account: local files, YouTube Music and multi-service playlists. */
-    private val mutableGuest = MutableStateFlow(app.getSharedPreferences("music_library", 0).getBoolean(KEY_GUEST, false))
+    /** The app is used without a Spotify account: local files, YouTube Music and multi-service playlists. On by default: no sign-in is needed to listen. */
+    private val mutableGuest = MutableStateFlow(app.getSharedPreferences("music_library", 0).getBoolean(KEY_GUEST, true))
     val guest = mutableGuest.asStateFlow()
     fun continueWithoutAccount() {
         preferences.edit { putBoolean(KEY_GUEST, true) }
@@ -208,6 +208,19 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private val mutableYouTubePlaylists = MutableStateFlow(decodePins(preferences.getString(KEY_YOUTUBE_PLAYLISTS, null)))
     /** The Google account's YouTube Music playlists, as last read; kept on the device between starts. */
     val youTubePlaylists = mutableYouTubePlaylists.asStateFlow()
+    private val mutableYouTubeHome = MutableStateFlow<List<Music>>(emptyList())
+    /** YouTube Music's own recommendations, read without an account, for the Home screen. */
+    val youTubeHome = mutableYouTubeHome.asStateFlow()
+    private var youTubeHomeJob: Job? = null
+    fun refreshYouTubeHome() {
+        if (!online.value || youTubeHomeJob?.isActive == true) return
+        youTubeHomeJob = viewModelScope.launch {
+            val tracks = withContext(Dispatchers.IO) {
+                runCatching { fr.spotifeur.data.youtube.YouTubeMusic.home() }.getOrDefault(emptyList())
+            }
+            if (tracks.isNotEmpty()) mutableYouTubeHome.value = tracks
+        }
+    }
     private val mutableYouTubeLoading = MutableStateFlow(false)
     val youTubeLoading = mutableYouTubeLoading.asStateFlow()
     private val mutableYouTubeEditable = MutableStateFlow(preferences.getStringSet(KEY_YOUTUBE_EDITABLE, null).orEmpty().toSet())
@@ -466,6 +479,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         if (mutableGuest.value) installLibrary(emptyLibrary(), false)
+        refreshYouTubeHome()
         viewModelScope.launch {
             localPlaylistStore.playlists.collect { playlists ->
                 playlists.forEach { ui.register(it.asMusic()) }
@@ -629,6 +643,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
 
     fun refreshLibrary() {
         refreshYouTubeLibrary()
+        refreshYouTubeHome()
         val source = collections ?: return
         if (!online.value && mutableLibrary.value.content != null) return
         libraryJob?.cancel()
