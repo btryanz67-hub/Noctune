@@ -17,5 +17,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Spotifeur"
+rootProject.name = "Noctune"
 include(":app")
