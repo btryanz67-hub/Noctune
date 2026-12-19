@@ -1,28 +1,62 @@
-# Noctune roadmap
+# Noctune — Official Development Roadmap
 
-## v0.1 — Foundation
-- [x] Add Noctune design tokens.
-- [x] Add Material 3 theme foundation with Android Dynamic Color fallback.
-- [x] Add lightweight glass surface primitive.
-- [ ] Wire the theme into the app entry point after reviewing upstream navigation and theme setup.
-- [ ] Run a debug build and resolve integration issues.
+This is the official six-version plan for Noctune. Keep the milestone order and scope stable; any additions should be discussed before changing the roadmap.
 
-## v0.2 — Interface redesign
-- Redesign navigation, library, search, and player surfaces.
-- Introduce album-art color extraction and animated accent transitions.
-- Keep accessibility contrast and reduced-motion behavior in mind.
+## v0.1 — Project Foundation
+- [ ] Fork Spotifeur.
+- [ ] Change the application identity.
+- [ ] Prepare the Noctune package name.
+- [ ] Preserve authentication and playback.
+- [ ] Build the first APK.
 
-## v0.3 — Lyrics
-- Add synchronized karaoke highlighting when word-level timestamps are available.
-- Fall back to line-level highlighting when only line timestamps exist.
+## v0.2 — Liquid Glass UI
+- [ ] Redesign Home.
+- [ ] Redesign Now Playing.
+- [ ] Implement bottom navigation.
+- [ ] Add glass cards.
+- [ ] Add transition animations.
 
-## v0.4 — Visualizer
-- Add an optional, lifecycle-aware audio visualizer.
-- Keep rendering off when the player screen is not visible.
+## v0.3 — Karaoke Lyrics
+- [ ] Word-by-word highlighting.
+- [ ] LRC and timestamp support.
+- [ ] Automatic scrolling.
+- [ ] Synchronize lyrics with the song position.
+- [ ] Fall back to ordinary lyrics when per-word timestamps are unavailable.
 
-## v0.5 — Widgets and motion
-- Add home-screen widgets and player motion.
-- Respect system animation settings and battery/performance constraints.
+## v0.4 — Audio Visualizer
+- [ ] Spectrum visualization.
+- [ ] Waveform visualization.
+- [ ] Circular visualization.
+- [ ] Sensitivity and FPS settings.
 
-## v1.0 — Stable
-- Complete regression testing, license notices, privacy review, and release builds.
+## v0.5 — Widgets & Animation
+- [ ] Home-screen widget.
+- [ ] Play/pause and next controls.
+- [ ] Album-art widget.
+- [ ] Mini-player animations.
+- [ ] Transitions between pages.
+
+## v1.0 — Stable Release
+- [ ] Test all music sources.
+- [ ] Fix bugs.
+- [ ] Optimize RAM and battery usage.
+- [ ] Audit permissions and security.
+- [ ] Publish release APK and source code.
+
+## Technology baseline
+| Area | Technology |
+|---|---|
+| Language | Kotlin |
+| UI | Jetpack Compose |
+| Design | Material 3 |
+| Animation | Compose Animation |
+| Playback | AndroidX Media3 + upstream Spotifeur implementation |
+| Database | Room |
+| Build | Gradle + GitHub Actions |
+
+## Scope and implementation notes
+- Preserve the upstream authentication and playback behavior while establishing the Noctune identity.
+- Use word-level karaoke highlighting only when per-word timing data is available; otherwise use the planned ordinary-lyrics fallback.
+- Visualizer sensitivity and FPS must be configurable.
+- Prioritize smooth animation while keeping RAM, battery, and device performance in mind.
+- Preserve upstream license notices and do not commit proprietary Spotify runtime artifacts or credentials.
