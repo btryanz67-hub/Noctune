@@ -1,0 +1,43 @@
+name: Diagnose Prismal dependency
+
+on:
+  push:
+    paths:
+      - ".github/workflows/diag-prismal.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: JitPack build status and files
+        continue-on-error: true
+        run: |
+          set +e
+          echo "== builds api"; curl -s -m 60 https://jitpack.io/api/builds/com.github.styropyr0/PrismalAGSL | head -c 3000; echo
+          for path in \
+            com/github/styropyr0/Prismal/v1.0.8 \
+            com/github/styropyr0/PrismalAGSL/v1.0.8 \
+            com/github/styropyr0/PrismalAGSL/Prismal/v1.0.8 \
+            com/github/styropyr0/PrismalAGSL/Prismal-android/v1.0.8 \
+            com/github/styropyr0/Prismal-android/v1.0.8 ; do
+            echo "== $path"; curl -s -m 60 -o /dev/null -w "%{http_code}\n" "https://jitpack.io/$path/"
+          done
+          echo "== module file"; curl -s -m 60 https://jitpack.io/com/github/styropyr0/Prismal/v1.0.8/Prismal-v1.0.8.module | head -c 2500; echo
+          echo "== pom"; curl -s -m 60 https://jitpack.io/com/github/styropyr0/Prismal/v1.0.8/Prismal-v1.0.8.pom | head -c 1500; echo
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK platform 37
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" > /dev/null
+
+      - name: What Gradle resolves for Prismal
+        continue-on-error: true
+        run: ./gradlew :app:dependencyInsight --dependency styropyr0 --configuration debugCompileClasspath -PnativeRuntime=false --no-daemon 2>&1 | tail -60
