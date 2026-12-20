@@ -89,8 +89,17 @@ class LyricsRepository(context: Context) {
             "lrc" -> LyricsUtils.parseLyrics(raw)
             "plain" -> Lyrics(plain = raw.lines().filter(String::isNotBlank), areFromRemote = true)
             else -> null
-        }
-        parsed?.takeIf(::hasContent)?.also { store(song.id, raw) }
+        }?.takeIf(::hasContent) ?: return@runCatching null
+        val submitter = data.optJSONObject("submitter")
+        val videoId = data.optString("videoId").takeIf(String::isNotBlank)
+        val keyId = submitter?.optString("keyId")?.takeIf(String::isNotBlank)
+        parsed.copy(
+            areFromRemote = true,
+            sourceLabel = "Lyrics from Unison",
+            sourceUrl = videoId?.let { "https://unison.betterlyrics.org/song/$it" },
+            attributionName = submitter?.optString("displayName")?.takeIf(String::isNotBlank),
+            attributionUrl = keyId?.let { "https://unison.betterlyrics.org/curator/$it" },
+        )
     }.getOrNull()
 
     private suspend fun fetchBetterLyrics(song: Song, provider: String): Lyrics? = runCatching {
