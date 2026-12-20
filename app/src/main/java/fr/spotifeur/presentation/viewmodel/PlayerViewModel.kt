@@ -643,14 +643,14 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     private suspend fun fetchFromConfiguredProvider(song: Song): Lyrics? {
         val repository = lyricsRepository
         return when (settings.value.lyricsProvider) {
-            AppSettings.LYRICS_PROVIDER_SPOTIFY -> repository.fromSpotify(song, model.lyricsSource())
-            AppSettings.LYRICS_PROVIDER_LRCLIB -> repository.fromLrcLib(song)
+            AppSettings.LYRICS_PROVIDER_SPOTIFY -> runCatching { repository.fromSpotify(song, model.lyricsSource()) }.getOrNull()
+            AppSettings.LYRICS_PROVIDER_LRCLIB -> runCatching { repository.fromLrcLib(song) }.getOrNull()
             AppSettings.LYRICS_PROVIDER_BETTERLYRICS -> repository.fromBetterLyrics(song)
             AppSettings.LYRICS_PROVIDER_KUGOU -> repository.fromKugou(song)
-            else -> repository.fromSpotify(song, model.lyricsSource())
+            else -> runCatching { repository.fromSpotify(song, model.lyricsSource()) }.getOrNull()
                 ?: repository.fromBetterLyrics(song)
                 ?: repository.fromKugou(song)
-                ?: repository.fromLrcLib(song)
+                ?: runCatching { repository.fromLrcLib(song) }.getOrNull()
         }
     }
 
