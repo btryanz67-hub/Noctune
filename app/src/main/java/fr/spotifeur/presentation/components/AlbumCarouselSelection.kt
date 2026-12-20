@@ -182,7 +182,8 @@ fun AlbumCarouselSection(
             }
     }
 
-    val corner = 18.dp//lerp(36.dp, 15.dp, expansionFraction.coerceIn(0f, 1f))
+    // Flush with the screen edges: the cover is full-bleed and fades into the player background.
+    val corner = 0.dp
 
     BoxWithConstraints(modifier = modifier) {
         val availableWidth = this.maxWidth
