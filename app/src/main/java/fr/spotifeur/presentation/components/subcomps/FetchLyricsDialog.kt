@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -92,7 +91,6 @@ fun FetchLyricsDialog(
                     LyricsSearchUiState.Idle -> {
                         IdleContent(
                             currentSong = currentSong,
-                            onSearch = { onConfirm(false) },
                             onImport = onImport,
                             onCancel = onDismiss
                         )
@@ -132,7 +130,6 @@ fun FetchLyricsDialog(
 @Composable
 private fun IdleContent(
     currentSong: Song?,
-    onSearch: () -> Unit,
     onImport: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -186,31 +183,18 @@ private fun IdleContent(
     Spacer(modifier = Modifier.height(12.dp))
 
     Text(
-        text = stringResource(R.string.lyrics_search_online_prompt),
+        text = "No lyrics were found automatically. You can import a lyrics file instead.",
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    Spacer(modifier = Modifier.height(32.dp))
+    Spacer(modifier = Modifier.height(24.dp))
 
-    Spacer(modifier = Modifier.height(16.dp))
-
-    // Search starts the configured provider chain (Automatic by default).
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Button(
-            onClick = onSearch,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Search online")
-        }
-
         Button(
             onClick = onImport,
             modifier = Modifier.fillMaxWidth().height(52.dp),
