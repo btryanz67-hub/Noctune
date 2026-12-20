@@ -250,16 +250,6 @@ private fun IdleContent(
         modifier = Modifier.fillMaxWidth()
     ) {
         Button(
-            onClick = onSearch,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = CircleShape
-        ) {
-            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.common_search), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-
-        Button(
             onClick = onImport,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = RoundedCornerShape(12.dp),
