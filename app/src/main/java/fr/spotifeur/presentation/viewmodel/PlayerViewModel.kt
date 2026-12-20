@@ -39,6 +39,9 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -649,11 +652,31 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
             AppSettings.LYRICS_PROVIDER_LRCLIB -> runCatching { repository.fromLrcLib(song) }.getOrNull()
             AppSettings.LYRICS_PROVIDER_BETTERLYRICS -> repository.fromBetterLyrics(song)
             AppSettings.LYRICS_PROVIDER_KUGOU -> repository.fromKugou(song)
-            else -> runCatching { repository.fromSpotify(song, model.lyricsSource()) }.getOrNull()
-                ?: repository.fromBetterLyrics(song)
-                ?: repository.fromKugou(song)
-                ?: runCatching { repository.fromLrcLib(song) }.getOrNull()
+            AppSettings.LYRICS_PROVIDER_QQ -> repository.fromQQ(song)
+            AppSettings.LYRICS_PROVIDER_UNISON -> repository.fromUnison(song)
+            else -> fetchAllLyricsProviders(song)
         }
+    }
+
+    /** Query every configured source concurrently, then prefer the richest valid synchronized result. */
+    private suspend fun fetchAllLyricsProviders(song: Song): Lyrics? = coroutineScope {
+        val repository = lyricsRepository
+        val candidates = listOf(
+            async { runCatching { repository.fromSpotify(song, model.lyricsSource()) }.getOrNull() },
+            async { repository.fromBetterLyrics(song) },
+            async { repository.fromQQ(song) },
+            async { repository.fromUnison(song) },
+            async { repository.fromKugou(song) },
+            async { runCatching { repository.fromLrcLib(song) }.getOrNull() },
+        ).awaitAll().filterNotNull().filter { it.synced?.isNotEmpty() == true || it.plain?.isNotEmpty() == true }
+        val best = candidates.maxByOrNull { lyrics ->
+            val lines = lyrics.synced.orEmpty()
+            val wordCount = lines.sumOf { it.words?.size ?: 0 }
+            val syncedBonus = if (lines.isNotEmpty()) 10_000 else 0
+            syncedBonus + wordCount * 20 + lines.size * 10 + lyrics.plain.orEmpty().size
+        }
+        if (best != null) repository.store(song.id, best.toStoredText())
+        best
     }
 
     /** Loads cached lyrics first, then follows the configured automatic/manual provider preference. */
