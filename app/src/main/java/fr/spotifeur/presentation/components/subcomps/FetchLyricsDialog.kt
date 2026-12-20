@@ -71,8 +71,6 @@ fun FetchLyricsDialog(
 ) {
     if (uiState is LyricsSearchUiState.Success) return
 
-    var forcePickResults by rememberSaveable { mutableStateOf(false) }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -94,9 +92,6 @@ fun FetchLyricsDialog(
                     LyricsSearchUiState.Idle -> {
                         IdleContent(
                             currentSong = currentSong,
-                            forcePickResults = forcePickResults,
-                            onToggleForcePickResults = { forcePickResults = it },
-                            onSearch = { onConfirm(forcePickResults) },
                             onImport = onImport,
                             onCancel = onDismiss
                         )
@@ -116,9 +111,6 @@ fun FetchLyricsDialog(
                             message = uiState.message,
                             initialTitle = currentSong?.title.orEmpty(),
                             initialArtist = currentSong?.displayArtist,
-                            onManualSearch = { title, artist ->
-                                onManualSearch(title, artist)
-                            },
                             onCancel = onDismiss
                         )
                     }
@@ -141,9 +133,6 @@ fun FetchLyricsDialog(
 @Composable
 private fun IdleContent(
     currentSong: Song?,
-    forcePickResults: Boolean,
-    onToggleForcePickResults: (Boolean) -> Unit,
-    onSearch: () -> Unit,
     onImport: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -204,43 +193,6 @@ private fun IdleContent(
     )
 
     Spacer(modifier = Modifier.height(32.dp))
-
-    ElevatedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.secondaryContainer
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.lyrics_fetch_show_options_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
-                Text(
-                    text = stringResource(R.string.lyrics_fetch_show_options_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
-                )
-            }
-            Switch(
-                checked = forcePickResults,
-                onCheckedChange = onToggleForcePickResults,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                    checkedTrackColor = MaterialTheme.colorScheme.primary
-                )
-            )
-        }
-    }
 
     Spacer(modifier = Modifier.height(16.dp))
 
@@ -424,23 +376,10 @@ private fun ResultItemCard(
 }
 
 @Composable
-fun NotFoundContent(
-    initialTitle: String,
-    initialArtist: String?,
+private fun NotFoundContent(
     message: String,
-    onManualSearch: (String, String?) -> Unit,
     onCancel: () -> Unit
 ) {
-    val normalizedArtist = rememberSaveable(initialArtist) {
-        initialArtist
-            ?.takeIf { it.isNotBlank() }
-            ?.takeUnless { it.equals("<unknown>", ignoreCase = true) }
-            .orEmpty()
-    }
-
-    var title by rememberSaveable { mutableStateOf(initialTitle) }
-    var artist by rememberSaveable { mutableStateOf(normalizedArtist) }
-
     Box(
         modifier = Modifier
             .size(72.dp)
@@ -455,94 +394,25 @@ fun NotFoundContent(
             tint = MaterialTheme.colorScheme.onSecondaryContainer
         )
     }
-
     Spacer(Modifier.height(16.dp))
-
     Text(
         text = stringResource(R.string.lyrics_not_found),
         style = MaterialTheme.typography.headlineSmall
     )
-
     Spacer(Modifier.height(12.dp))
-
     Text(
-        text = stringResource(R.string.lyrics_custom_search_hint),
+        text = message,
         style = MaterialTheme.typography.bodyMedium,
         textAlign = TextAlign.Center,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
-
-    Spacer(Modifier.height(16.dp))
-
-    // Title input
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.lyrics_custom_search_field_title),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge
-        )
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it },
-            placeholder = { Text(stringResource(R.string.lyrics_custom_search_field_title)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-    }
-
-    Spacer(Modifier.height(8.dp))
-
-    // Artist input
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.lyrics_custom_search_field_artist),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge
-        )
-        OutlinedTextField(
-            value = artist,
-            onValueChange = { artist = it },
-            placeholder = { Text(stringResource(R.string.lyrics_custom_search_field_artist)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-    }
-
     Spacer(Modifier.height(24.dp))
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.fillMaxWidth()
+    Button(
+        onClick = onCancel,
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        shape = RoundedCornerShape(18.dp)
     ) {
-        Button(
-            onClick = {
-                onManualSearch(
-                    title,
-                    artist.takeIf { it.isNotBlank() }
-                )
-            },
-            enabled = title.isNotBlank(),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Icon(Icons.Rounded.Search, null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.common_search))
-        }
-
-        TextButton(
-            onClick = onCancel,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Text(stringResource(R.string.common_cancel), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Text(stringResource(R.string.common_ok))
     }
 }
 
