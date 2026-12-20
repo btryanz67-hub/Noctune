@@ -23,4 +23,5 @@
     <string name="you_manage">Gérer</string>
     <string name="you_connected">Connecté</string>
     <string name="home_streak_keep">Écoutez aujourd’hui pour la prolonger</string>
+    <string name="home_trending">Titres tendance</string>
 </resources>

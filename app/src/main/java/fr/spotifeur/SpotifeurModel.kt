@@ -211,8 +211,22 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private val mutableYouTubeHome = MutableStateFlow<List<Music>>(emptyList())
     /** YouTube Music's own recommendations, read without an account, for the Home screen. */
     val youTubeHome = mutableYouTubeHome.asStateFlow()
+    private val mutableTrending = MutableStateFlow<List<Music>>(emptyList())
+    /** The songs trending on YouTube Music, for the Home screen. */
+    val trending = mutableTrending.asStateFlow()
+    private var trendingJob: Job? = null
+    private fun refreshTrending() {
+        if (!online.value || trendingJob?.isActive == true) return
+        trendingJob = viewModelScope.launch {
+            val tracks = withContext(Dispatchers.IO) {
+                runCatching { fr.spotifeur.data.youtube.YouTubeMusic.trending() }.getOrDefault(emptyList())
+            }
+            if (tracks.isNotEmpty()) mutableTrending.value = tracks
+        }
+    }
     private var youTubeHomeJob: Job? = null
     fun refreshYouTubeHome() {
+        refreshTrending()
         if (!online.value || youTubeHomeJob?.isActive == true) return
         youTubeHomeJob = viewModelScope.launch {
             val tracks = withContext(Dispatchers.IO) {

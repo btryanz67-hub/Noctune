@@ -24,6 +24,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -143,11 +154,13 @@ private fun PlayerInternalNavigationItemsRow(
     val density = LocalDensity.current
     BoxWithConstraints(modifier = rowModifier) {
     // A glass lens follows the selected tab, springs there when the tab changes and can be dragged
-    // from tab to tab; it swells and bends light more while it moves.
+    // from tab to tab. It magnifies the icons under it, swells while it moves and shrinks when it settles.
     val glassLayer = fr.noctune.design.LocalNoctuneGlassLayer.current
     val count = navItems.size.coerceAtLeast(1)
     val selectedIndex = navItems.indexOfFirst { it.screen.route == currentRoute }
     val itemWidthPx = constraints.maxWidth.toFloat() / count
+    val rowWidthPx = constraints.maxWidth
+    val rowHeightPx = constraints.maxHeight
     val bubbleX = remember { Animatable(0f) }
     var dragging by remember { mutableStateOf(false) }
     var placed by remember { mutableStateOf(false) }
@@ -163,9 +176,10 @@ private fun PlayerInternalNavigationItemsRow(
         derivedStateOf { if (itemWidthPx > 0f) (bubbleX.value / itemWidthPx).roundToInt().coerceIn(0, count - 1) else 0 }
     }
     val activeIndex = if (dragging) nearestIndex else selectedIndex
-    val swell by animateFloatAsState(if (dragging || bubbleX.isRunning) 1f else 0f, spring(0.7f, 400f), label = "navBubbleSwell")
+    val swell by animateFloatAsState(if (dragging || bubbleX.isRunning) 1f else 0f, spring(0.75f, 320f), label = "navBubbleSwell")
     val bubbleAlpha by animateFloatAsState(if (selectedIndex >= 0) 1f else 0f, tween(200), label = "navBubbleAlpha")
-    val bubbleHeight = maxHeight - 12.dp
+    val bubbleInsetPx = with(density) { 6.dp.toPx() }
+    val bubbleHeightPx = (rowHeightPx - 2 * bubbleInsetPx).coerceAtLeast(1f)
     val dragModifier = Modifier.pointerInput(itemWidthPx, count, navItems) {
         detectHorizontalDragGestures(
             onDragStart = { dragging = true },
@@ -185,39 +199,152 @@ private fun PlayerInternalNavigationItemsRow(
             barScope.launch { bubbleX.snapTo((bubbleX.value + delta).coerceIn(0f, itemWidthPx * (count - 1))) }
         }
     }
+    val scope = rememberCoroutineScope()
+    var lastSearchTapTimestamp by remember { mutableStateOf(0L) }
+    val clickFor: (BottomNavItem) -> () -> Unit = { item ->
+        click@{
+            if (!latestNavigationEnabled) {
+                lastSearchTapTimestamp = 0L
+                return@click
+            }
+            val itemRoute = item.screen.route
+            val isSearchTab = itemRoute == Screen.Search.route
+            val isAlreadySelected = latestCurrentRoute == itemRoute
+            if (isSearchTab) {
+                val now = SystemClock.elapsedRealtime()
+                val isDoubleTap = now - lastSearchTapTimestamp <= 350L
+                lastSearchTapTimestamp = now
+                if (!isAlreadySelected) {
+                    if (!navController.navigateToTopLevelSafely(itemRoute)) {
+                        lastSearchTapTimestamp = 0L
+                        return@click
+                    }
+                }
+                if (isDoubleTap) {
+                    lastSearchTapTimestamp = 0L
+                    if (isAlreadySelected) {
+                        latestOnSearchIconDoubleTap()
+                    } else {
+                        scope.launch {
+                            delay(160L)
+                            latestOnSearchIconDoubleTap()
+                        }
+                    }
+                }
+            } else if (!isAlreadySelected) {
+                lastSearchTapTimestamp = 0L
+                navController.navigateToTopLevelSafely(itemRoute)
+            } else {
+                lastSearchTapTimestamp = 0L
+            }
+        }
+    }
+
+    // The real items. Under the lens they are cut out: the lens shows its own magnified copy instead.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawWithContent {
+                drawContent()
+                if (bubbleAlpha > 0.01f && glassLayer != null) {
+                    val w = itemWidthPx * (1f + 0.26f * swell) * 0.985f
+                    val h = bubbleHeightPx * (1f + 0.26f * swell) * 0.985f
+                    val cx = bubbleX.value + itemWidthPx / 2f
+                    val cy = bubbleInsetPx + bubbleHeightPx / 2f
+                    drawRoundRect(
+                        color = Color.Black,
+                        topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                        size = Size(w, h),
+                        cornerRadius = CornerRadius(h / 2f),
+                        blendMode = BlendMode.Clear,
+                    )
+                }
+            }
+            .then(dragModifier)
+    ) {
+        NavItemsRow(
+            navItems = navItems,
+            activeIndex = activeIndex,
+            compactMode = compactMode,
+            clickFor = clickFor,
+            enabled = currentRoute != null,
+        )
+    }
     if (glassLayer != null && bubbleAlpha > 0.01f) {
         PrismalGlassSurface(
             backdrop = glassLayer,
             modifier = Modifier
-                .offset { IntOffset(bubbleX.value.roundToInt(), with(density) { 6.dp.roundToPx() }) }
+                .offset { IntOffset(bubbleX.value.roundToInt(), bubbleInsetPx.roundToInt()) }
                 .width(with(density) { itemWidthPx.toDp() })
-                .height(bubbleHeight)
+                .height(with(density) { bubbleHeightPx.toDp() })
                 .graphicsLayer {
                     alpha = bubbleAlpha
-                    scaleX = 1f + 0.10f * swell
-                    scaleY = 1f + 0.08f * swell
+                    scaleX = 1f + 0.26f * swell
+                    scaleY = 1f + 0.26f * swell
                 },
-            shape = { PrismalRoundedRectangle(bubbleHeight / 2) },
-            blurRadius = 1.dp,
-            surfaceColor = Color.White.copy(alpha = 0.12f + 0.06f * swell),
-            refractionHeightPx = with(density) { (14.dp + 8.dp * swell).toPx() },
-            refractionAmountPx = with(density) { (26.dp + 22.dp * swell).toPx() },
-            chromaticAberration = 0.5f + 0.4f * swell,
-        ) {}
+            shape = { PrismalRoundedRectangle(with(density) { (bubbleHeightPx / 2f).toDp() }) },
+            blurRadius = 0.5.dp,
+            surfaceColor = Color.White.copy(alpha = 0.10f + 0.06f * swell),
+            refractionHeightPx = with(density) { (14.dp + 10.dp * swell).toPx() },
+            refractionAmountPx = with(density) { (26.dp + 26.dp * swell).toPx() },
+            chromaticAberration = 0.5f + 0.5f * swell,
+        ) {
+            // The magnified copy of the items, centred on the lens and clipped to it by the glass.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layout { measurable, c ->
+                        val placeable = measurable.measure(Constraints.fixed(rowWidthPx, rowHeightPx))
+                        layout(c.maxWidth, c.maxHeight) {
+                            val x = bubbleX.value
+                            val zoom = 1.3f - 0.1f * swell
+                            val pivot = TransformOrigin(
+                                (x + itemWidthPx / 2f) / rowWidthPx,
+                                (bubbleInsetPx + bubbleHeightPx / 2f) / rowHeightPx,
+                            )
+                            placeable.placeWithLayer(-x.roundToInt(), -bubbleInsetPx.roundToInt()) {
+                                scaleX = zoom
+                                scaleY = zoom
+                                transformOrigin = pivot
+                            }
+                        }
+                    }
+                    .clearAndSetSemantics { }
+            ) {
+                NavItemsRow(
+                    navItems = navItems,
+                    activeIndex = activeIndex,
+                    compactMode = compactMode,
+                    clickFor = null,
+                    enabled = true,
+                    lens = true,
+                )
+            }
+        }
     }
+    }
+}
+
+/** The tab items. With a null [clickFor] they are a plain, untouchable picture (the lens copy). */
+@Composable
+private fun NavItemsRow(
+    navItems: ImmutableList<BottomNavItem>,
+    activeIndex: Int,
+    compactMode: Boolean,
+    clickFor: ((BottomNavItem) -> () -> Unit)?,
+    enabled: Boolean,
+    lens: Boolean = false,
+) {
     Row(
-        modifier = Modifier.fillMaxSize().then(dragModifier),
+        modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val scope = rememberCoroutineScope()
-        var lastSearchTapTimestamp by remember { mutableStateOf(0L) }
         navItems.forEachIndexed { index, item ->
             val isSelected = activeIndex == index
-            val selectedColor = MaterialTheme.colorScheme.primary
-            val unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
-            val indicatorColorFromTheme = MaterialTheme.colorScheme.secondaryContainer
-
+            val selectedColor = if (lens) Color.White else MaterialTheme.colorScheme.primary
+            val unselectedColor = if (lens) Color.White.copy(alpha = 0.92f) else MaterialTheme.colorScheme.onSurfaceVariant
             val iconPainterResId = if (isSelected && item.selectedIconResId != null && item.selectedIconResId != 0) {
                 item.selectedIconResId
             } else {
@@ -225,78 +352,23 @@ private fun PlayerInternalNavigationItemsRow(
             }
             val localizedLabel = stringResource(id = item.labelResId)
             val iconLambda: @Composable () -> Unit = remember(iconPainterResId, localizedLabel) {
-                {
-                    Icon(
-                        painter = painterResource(id = iconPainterResId),
-                        contentDescription = localizedLabel
-                    )
-                }
-            }
-            val selectedIconLambda: @Composable () -> Unit = remember(iconPainterResId, localizedLabel) {
-                {
-                    Icon(
-                        painter = painterResource(id = iconPainterResId),
-                        contentDescription = localizedLabel
-                    )
-                }
+                { Icon(painter = painterResource(id = iconPainterResId), contentDescription = localizedLabel) }
             }
             val labelLambda: (@Composable () -> Unit)? = if (compactMode) {
                 null
             } else {
-                remember(localizedLabel) {
-                    { Text(localizedLabel) }
-                }
+                remember(localizedLabel) { { Text(localizedLabel) } }
             }
-            val onClickLambda: () -> Unit = remember(item.screen.route, navController, scope) {
-                click@{
-                    if (!latestNavigationEnabled) {
-                        lastSearchTapTimestamp = 0L
-                        return@click
-                    }
-
-                    val itemRoute = item.screen.route
-                    val isSearchTab = itemRoute == Screen.Search.route
-                    val isAlreadySelected = latestCurrentRoute == itemRoute
-
-                    if (isSearchTab) {
-                        val now = SystemClock.elapsedRealtime()
-                        val isDoubleTap = now - lastSearchTapTimestamp <= 350L
-                        lastSearchTapTimestamp = now
-
-                        if (!isAlreadySelected) {
-                            if (!navController.navigateToTopLevelSafely(itemRoute)) {
-                                lastSearchTapTimestamp = 0L
-                                return@click
-                            }
-                        }
-
-                        if (isDoubleTap) {
-                            lastSearchTapTimestamp = 0L
-                            if (isAlreadySelected) {
-                                latestOnSearchIconDoubleTap()
-                            } else {
-                                scope.launch {
-                                    delay(160L)
-                                    latestOnSearchIconDoubleTap()
-                                }
-                            }
-                        }
-                    } else if (!isAlreadySelected) {
-                        lastSearchTapTimestamp = 0L
-                        navController.navigateToTopLevelSafely(itemRoute)
-                    } else {
-                        lastSearchTapTimestamp = 0L
-                    }
-                }
-            }
+            val onClick = remember(item, clickFor) { clickFor?.invoke(item) ?: {} }
             CustomNavigationBarItem(
                 modifier = Modifier.weight(1f),
                 selected = isSelected,
-                onClick = onClickLambda,
-                enabled = currentRoute != null,
+                onClick = onClick,
+                enabled = enabled,
+                interactive = clickFor != null,
                 compactMode = compactMode,
                 icon = iconLambda,
-                selectedIcon = selectedIconLambda,
+                selectedIcon = iconLambda,
                 label = labelLambda,
                 contentDescription = localizedLabel,
                 alwaysShowLabel = true,
@@ -307,7 +379,6 @@ private fun PlayerInternalNavigationItemsRow(
                 indicatorColor = Color.Transparent
             )
         }
-    }
     }
 }
 

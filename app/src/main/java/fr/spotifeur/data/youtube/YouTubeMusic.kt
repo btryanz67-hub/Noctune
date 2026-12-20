@@ -133,6 +133,20 @@ object YouTubeMusic {
         return (tracks + searchSongs("top hits")).distinctBy(Music::id).take(limit)
     }
 
+    /**
+     * What is trending now: the songs of YouTube Music's charts (worldwide, no account needed). Falls back to a
+     * search when the charts page has too few songs.
+     */
+    fun trending(limit: Int = 30): List<Music> {
+        val charts = runCatching {
+            musicRequest("browse", JSONObject().put("browseId", "FEmusic_charts")
+                .put("formData", JSONObject().put("selectedValues", org.json.JSONArray().put("ZZ"))))
+        }.getOrNull()
+        val tracks = charts?.let { (parseTrackRows(it) + parseTwoRowTracks(it)).distinctBy(Music::id) }.orEmpty()
+        if (tracks.size >= HOME_MINIMUM) return tracks.take(limit)
+        return (tracks + runCatching { searchSongs("trending songs this week") }.getOrDefault(emptyList())).distinctBy(Music::id).take(limit)
+    }
+
     /** A catalogue request for the album, artist and track pages. */
     internal fun browseRequest(endpoint: String, body: JSONObject): JSONObject = musicRequest(endpoint, body)
 

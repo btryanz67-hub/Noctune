@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -219,10 +220,9 @@ fun SpotifeurMain(model: SpotifeurModel) {
                 val navBarShapeCache = remember { NavBarShapeCache() }
 
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(navBarOccupiedHeight).clipToBounds()
+                    modifier = Modifier.fillMaxWidth().height(navBarOccupiedHeight)
                 ) {
-                    Surface(
-                        modifier = Modifier
+                    val barModifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .padding(bottom = bottomBarPadding)
@@ -258,12 +258,9 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                     else -> animatedNavBarCornerRadius.value
                                 }
                                 shape = navBarShapeCache.get(this, topDp.toPx(), bottomDp.toPx(), useSmoothCorners)
-                                clip = true
+                                clip = disableBlurAllOver
                                 shadowElevation = if (disableBlurAllOver) navBarElevationPx else 0f
-                            },
-                        color = if (disableBlurAllOver) NavigationBarDefaults.containerColor else androidx.compose.ui.graphics.Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ) {
+                            }
                         val navBarContent: @Composable () -> Unit = {
                             PlayerInternalNavigationBar(
                                 navController = navController,
@@ -276,19 +273,59 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        if (disableBlurAllOver) {
-                            navBarContent()
-                        } else {
-                            // Liquid glass: blurs and refracts the screen behind the bar. A light tint keeps icons readable.
-                            PrismalGlassSurface(
-                                backdrop = glassLayer,
-                                modifier = Modifier.fillMaxSize(),
-                                shape = { PrismalRoundedRectangle(if (navBarStyle == NavBarStyle.DEFAULT) navBarHeight / 2 else animatedNavBarCornerRadius.value) },
-                                blurRadius = 3.dp,
-                                surfaceColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f),
-                                refractionHeightPx = with(density) { 22.dp.toPx() },
-                                refractionAmountPx = with(density) { 40.dp.toPx() },
-                            ) { navBarContent() }
+                    if (disableBlurAllOver) {
+                        Surface(
+                            modifier = barModifier,
+                            color = NavigationBarDefaults.containerColor,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ) { navBarContent() }
+                    } else {
+                        // Liquid glass: the pane blurs and refracts the screen behind the bar and stays visible
+                        // over a plain background (light gradient, rim light). The items and the lens sit above
+                        // it, unclipped, so the lens can swell past the bar.
+                        val barShape = if (navBarStyle == NavBarStyle.DEFAULT) RoundedCornerShape(percent = 50)
+                            else RoundedCornerShape(animatedNavBarCornerRadius.value)
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                        ) {
+                            Box(modifier = barModifier) {
+                                PrismalGlassSurface(
+                                    backdrop = glassLayer,
+                                    modifier = Modifier.fillMaxSize(),
+                                    shape = { PrismalRoundedRectangle(if (navBarStyle == NavBarStyle.DEFAULT) navBarHeight / 2 else animatedNavBarCornerRadius.value) },
+                                    blurRadius = 3.dp,
+                                    surfaceColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.06f),
+                                    refractionHeightPx = with(density) { 22.dp.toPx() },
+                                    refractionAmountPx = with(density) { 40.dp.toPx() },
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    listOf(
+                                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f),
+                                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.04f),
+                                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.09f),
+                                                    )
+                                                ),
+                                                barShape
+                                            )
+                                            .border(
+                                                1.dp,
+                                                androidx.compose.ui.graphics.Brush.verticalGradient(
+                                                    listOf(
+                                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.55f),
+                                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.10f),
+                                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
+                                                    )
+                                                ),
+                                                barShape
+                                            )
+                                    )
+                                }
+                                navBarContent()
+                            }
                         }
                     }
                 }

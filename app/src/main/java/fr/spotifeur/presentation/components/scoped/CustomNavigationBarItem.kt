@@ -57,6 +57,7 @@ fun RowScope.CustomNavigationBarItem(
     selectedIcon: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    interactive: Boolean = true,
     compactMode: Boolean = false,
     label: @Composable (() -> Unit)? = null,
     contentDescription: String? = null,
@@ -105,12 +106,16 @@ fun RowScope.CustomNavigationBarItem(
         modifier = modifier
             .weight(1f)
             .fillMaxHeight()
-            .clickable(
-                onClick = onClick,
-                enabled = enabled,
-                role = Role.Tab,
-                interactionSource = interactionSource,
-                indication = null //ripple(bounded = true, radius = 24.dp) // Ripple contenido
+            .then(
+                if (interactive) {
+                    Modifier.clickable(
+                        onClick = onClick,
+                        enabled = enabled,
+                        role = Role.Tab,
+                        interactionSource = interactionSource,
+                        indication = null
+                    )
+                } else Modifier
             )
             .semantics {
                  if (contentDescription != null) {
