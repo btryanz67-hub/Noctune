@@ -1234,38 +1234,6 @@ private fun FullPlayerPortraitContent(
     }
 }
 
-@Composable (Modifier) -> Unit,
-    songMetadataSection: @Composable () -> Unit,
-    playerProgressSection: @Composable () -> Unit,
-    controlsSection: @Composable () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(paddingValues)
-            .padding(
-                horizontal = 24.dp,
-                vertical = 0.dp
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceAround
-    ) {
-        albumCoverSection(Modifier)
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Box(Modifier.align(Alignment.Start)) {
-                songMetadataSection()
-            }
-            playerProgressSection()
-        }
-
-        controlsSection()
-    }
-}
-
 @Composable
 private fun FullPlayerLandscapeContent(
     paddingValues: PaddingValues,
