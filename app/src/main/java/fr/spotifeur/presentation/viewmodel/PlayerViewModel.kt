@@ -644,7 +644,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     val isImmersiveTemporarilyDisabled: StateFlow<Boolean> = mutableImmersiveDisabled.asStateFlow()
     private var lyricsJob: Job? = null
 
-    /** Automatic mode walks every configured source in priority order and stops at the first match. */
+    /** Automatic mode queries every available lyrics source concurrently and ranks the returned matches. */
     private suspend fun fetchFromConfiguredProvider(song: Song): Lyrics? {
         val repository = lyricsRepository
         return when (settings.value.lyricsProvider) {
@@ -663,10 +663,10 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         val repository = lyricsRepository
         val candidates = listOf(
             async { runCatching { repository.fromSpotify(song, model.lyricsSource()) }.getOrNull() },
-            async { repository.fromBetterLyrics(song) },
-            async { repository.fromQQ(song) },
-            async { repository.fromUnison(song) },
-            async { repository.fromKugou(song) },
+            async { runCatching { repository.fromBetterLyrics(song) }.getOrNull() },
+            async { runCatching { repository.fromQQ(song) }.getOrNull() },
+            async { runCatching { repository.fromUnison(song) }.getOrNull() },
+            async { runCatching { repository.fromKugou(song) }.getOrNull() },
             async { runCatching { repository.fromLrcLib(song) }.getOrNull() },
         ).awaitAll().filterNotNull().filter { it.synced?.isNotEmpty() == true || it.plain?.isNotEmpty() == true }
         val best = candidates.maxByOrNull { lyrics ->
@@ -688,8 +688,16 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         lyricsJob?.cancel()
         mutableLyrics.value = LyricsState(song.id, loading = true, offset = offset)
         lyricsJob = scope.launch {
-            val lyrics = if (settings.value.lyricsProvider == AppSettings.LYRICS_PROVIDER_AUTO) lyricsRepository.cached(song.id) ?: fetchFromConfiguredProvider(song) else fetchFromConfiguredProvider(song)
-            mutableLyrics.value = LyricsState(song.id, lyrics = lyrics, offset = offset)
+            val lyrics = runCatching {
+                if (settings.value.lyricsProvider == AppSettings.LYRICS_PROVIDER_AUTO) {
+                    lyricsRepository.cached(song.id) ?: fetchFromConfiguredProvider(song)
+                } else {
+                    fetchFromConfiguredProvider(song)
+                }
+            }.getOrNull()
+            if (stablePlayerState.value.currentSong?.id == song.id) {
+                mutableLyrics.value = LyricsState(song.id, lyrics = lyrics, offset = offset)
+            }
         }
     }
 
