@@ -24,4 +24,13 @@
     <string name="you_connected">Connected</string>
     <string name="home_streak_keep">Listen today to keep it going</string>
     <string name="home_trending">Trending songs</string>
+    <string name="lyrics_source_title">Lyrics source</string>
+    <string name="lyrics_source_automatic">Automatic</string>
+    <string name="lyrics_source_now">Now: %1$s</string>
+    <string name="lyrics_source_tap">Tap to search</string>
+    <string name="lyrics_source_searching">Searching…</string>
+    <string name="lyrics_source_word">Synced word by word</string>
+    <string name="lyrics_source_line">Synced line by line</string>
+    <string name="lyrics_source_plain">Not synced</string>
+    <string name="lyrics_source_none">Not found</string>
 </resources>

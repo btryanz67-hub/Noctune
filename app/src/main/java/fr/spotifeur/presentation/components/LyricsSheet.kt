@@ -246,6 +246,8 @@ fun LyricsSheet(
     onSetImmersiveTemporarilyDisabled: (Boolean) -> Unit,
     onSaveLyricsToFile: (Song, Lyrics, Boolean) -> Unit,
     onTranslateViaAi: () -> Unit,
+    lyricsSources: fr.spotifeur.presentation.viewmodel.LyricsSourcesState = fr.spotifeur.presentation.viewmodel.LyricsSourcesState(),
+    onSelectLyricsSource: (String?) -> Unit = {},
     // BottomToggleRow Params
     isShuffleEnabled: Boolean,
     repeatMode: Int,
@@ -457,6 +459,8 @@ fun LyricsSheet(
     val moreSheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true
     )
+    var showSourceSheet by remember { mutableStateOf(false) }
+    val sourceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // Swipe Gesture State
     val hapticFeedback = LocalHapticFeedback.current
@@ -1016,6 +1020,8 @@ fun LyricsSheet(
                     onDismissRequest = { showMoreSheet = false },
                     sheetState = moreSheetState,
                     lyrics = lyrics,
+                    sourceSummary = lyricsSources.rows.firstOrNull { it.key == lyricsSources.activeKey }?.label,
+                    onOpenLyricsSource = { showSourceSheet = true },
                     showSyncedLyrics = showSyncedLyrics == true,
                     isSyncControlsVisible = showSyncControls,
                     onSaveLyricsAsLrc = { showSaveLyricsDialog = true },
@@ -1086,6 +1092,24 @@ fun LyricsSheet(
                         resetImmersiveTimer()
                         onFavoriteToggle()
                     },
+                )
+            }
+        }
+
+        if (showSourceSheet) {
+            MaterialTheme(
+                colorScheme = colorScheme,
+                typography = MaterialTheme.typography,
+                shapes = MaterialTheme.shapes
+            ) {
+                fr.spotifeur.presentation.components.subcomps.LyricsSourceSheet(
+                    onDismissRequest = { showSourceSheet = false },
+                    sheetState = sourceSheetState,
+                    state = lyricsSources,
+                    songLabel = listOfNotNull(currentSong?.title, currentSong?.artist).joinToString(", "),
+                    onSelect = onSelectLyricsSource,
+                    containerColor = containerColor,
+                    contentColor = contentColor,
                 )
             }
         }

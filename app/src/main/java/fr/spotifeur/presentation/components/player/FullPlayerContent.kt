@@ -229,6 +229,7 @@ fun FullPlayerContent(
     var showFetchLyricsDialog by remember { mutableStateOf(false) }
     var saveLyricsLauncherContent by remember { mutableStateOf<String?>(null) }
     val lyricsSearchUiState by playerViewModel.lyricsSearchUiState.collectAsStateWithLifecycle()
+    val lyricsSources by playerViewModel.lyricsSources.collectAsStateWithLifecycle()
     val lyricsSyncOffset by playerViewModel.lyricsSyncOffset.collectAsStateWithLifecycle()
     val isImmersiveTemporarilyDisabled by playerViewModel.isImmersiveTemporarilyDisabled.collectAsStateWithLifecycle()
     val appSettings by playerViewModel.settings.collectAsStateWithLifecycle()
@@ -793,6 +794,8 @@ fun FullPlayerContent(
             onBackClick = { showLyricsSheet = false },
             onSaveLyricsToFile = { lyricSong, lyrics, preferSynced -> saveLyricsLauncherContent = LyricsUtils.toLrcString(lyrics, preferSynced); saveLyricsLauncher.launch(lyricSong.title + ".lrc") },
             onTranslateViaAi = {},
+            lyricsSources = lyricsSources,
+            onSelectLyricsSource = { playerViewModel.selectLyricsSource(it) },
             onSeekTo = { playerViewModel.seekTo(it) },
             onPlayPause = { playerViewModel.playPause() },
             onNext = onNext,

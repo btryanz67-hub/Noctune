@@ -33,6 +33,10 @@ import fr.spotifeur.data.preferences.FullPlayerLoadingTweaks
 import fr.spotifeur.data.preferences.NavBarStyle
 import fr.spotifeur.data.preferences.ThemePreference
 import fr.spotifeur.data.repository.LyricsRepository
+import fr.spotifeur.data.repository.LyricsProvider
+import fr.spotifeur.data.repository.LyricsSourceInfo
+import fr.spotifeur.data.repository.quality
+import fr.spotifeur.utils.LyricsUtils
 import fr.spotifeur.data.repository.LyricsSearchResult
 import fr.spotifeur.utils.ValidatedLyricsImport
 import kotlinx.collections.immutable.ImmutableList
@@ -639,7 +643,49 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     val isImmersiveTemporarilyDisabled: StateFlow<Boolean> = mutableImmersiveDisabled.asStateFlow()
     private var lyricsJob: Job? = null
 
-    /** Loads the current track's lyrics: saved ones, then Spotify, then LRCLIB if the setting allows. */
+    // The lyrics sources of the current song (see the "Lyrics source" sheet).
+    private data class SourceMemory(val songId: String? = null, val statuses: Map<String, LyricsSourceStatus> = emptyMap(),
+        val active: LyricsSourceInfo? = null, val loading: Boolean = false)
+    private val sourceMemory = MutableStateFlow(SourceMemory())
+    val lyricsSources: StateFlow<LyricsSourcesState> = combine(sourceMemory, model.player.state) { memory, player ->
+        val songId = player.track?.id
+        val known = memory.takeIf { it.songId == songId }
+        val spotify = songId != null && !fr.spotifeur.data.isLocalTrackId(songId) && model.lyricsSource() != null
+        val rows = buildList {
+            if (spotify) add(LyricsSourceRow(LyricsProvider.SPOTIFY_KEY, "Spotify", known?.statuses?.get(LyricsProvider.SPOTIFY_KEY) ?: LyricsSourceStatus.IDLE))
+            LyricsProvider.entries.forEach { add(LyricsSourceRow(it.key, it.label, known?.statuses?.get(it.key) ?: LyricsSourceStatus.IDLE)) }
+        }
+        LyricsSourcesState(songId, automatic = known?.active?.manual != true, activeKey = known?.active?.key,
+            loading = known?.loading == true, rows = rows)
+    }.stateIn(scope, SharingStarted.Eagerly, LyricsSourcesState())
+
+    private fun statusOf(quality: Int) = when (quality) {
+        3 -> LyricsSourceStatus.WORD_SYNCED
+        2 -> LyricsSourceStatus.SYNCED
+        1 -> LyricsSourceStatus.UNSYNCED
+        else -> LyricsSourceStatus.NOT_FOUND
+    }
+    private fun rememberSource(songId: String, update: (SourceMemory) -> SourceMemory) =
+        sourceMemory.update { update(if (it.songId == songId) it else SourceMemory(songId)) }
+
+    /** Spotify's lyrics when the track has them, else the best answer of the online providers; saves what it finds. */
+    private suspend fun findLyrics(song: fr.spotifeur.data.model.Song): Lyrics? {
+        lyricsRepository.fromSpotify(song, model.lyricsSource())?.let {
+            rememberSource(song.id) { m -> m.copy(active = LyricsSourceInfo(LyricsProvider.SPOTIFY_KEY, false),
+                statuses = m.statuses + (LyricsProvider.SPOTIFY_KEY to statusOf(it.quality()))) }
+            return it
+        }
+        if (!settings.value.lyricsFallback) return null
+        val auto = lyricsRepository.auto(song)
+        val best = auto.best
+        rememberSource(song.id) { m -> m.copy(
+            statuses = m.statuses + auto.qualities.map { (provider, quality) -> provider.key to statusOf(quality) },
+            active = best?.let { LyricsSourceInfo(it.provider.key, false) }) }
+        if (best != null) lyricsRepository.store(song.id, best.raw, best.provider.key, false)
+        return best?.lyrics
+    }
+
+    /** Loads the current track's lyrics: saved ones, then Spotify, then the online providers if the setting allows. */
     fun loadLyricsForCurrentSong() {
         val song = stablePlayerState.value.currentSong ?: return
         val known = mutableLyrics.value
@@ -647,20 +693,63 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         val offset = uiPrefs.getInt(KEY_LYRICS_OFFSET + song.id, 0)
         lyricsJob?.cancel()
         mutableLyrics.value = LyricsState(song.id, loading = true, offset = offset)
+        rememberSource(song.id) { it.copy(loading = true) }
         lyricsJob = scope.launch {
-            val lyrics = lyricsRepository.cached(song.id)
-                ?: lyricsRepository.fromSpotify(song, model.lyricsSource())
-                ?: if (settings.value.lyricsFallback) lyricsRepository.fromLrcLib(song) else null
+            val saved = lyricsRepository.cached(song.id)
+            val lyrics = if (saved != null) {
+                val source = lyricsRepository.source(song.id)
+                rememberSource(song.id) { m -> m.copy(active = source,
+                    statuses = if (source != null) m.statuses + (source.key to statusOf(saved.quality())) else m.statuses) }
+                saved
+            } else findLyrics(song)
+            rememberSource(song.id) { it.copy(loading = false) }
             mutableLyrics.value = LyricsState(song.id, lyrics = lyrics, offset = offset)
         }
     }
+
+    /** The sheet's choice: null for "Automatic", else a provider key or "spotify". Replaces the current lyrics. */
+    fun selectLyricsSource(key: String?) {
+        val song = stablePlayerState.value.currentSong ?: return
+        lyricsJob?.cancel()
+        lyricsJob = scope.launch {
+            if (key == null) {
+                lyricsRepository.forget(song.id)
+                mutableLyrics.update { it.copy(songId = song.id, loading = true) }
+                rememberSource(song.id) { it.copy(loading = true, active = null) }
+                val lyrics = findLyrics(song)
+                rememberSource(song.id) { it.copy(loading = false) }
+                mutableLyrics.update { it.copy(songId = song.id, lyrics = lyrics, loading = false) }
+                return@launch
+            }
+            rememberSource(song.id) { it.copy(statuses = it.statuses + (key to LyricsSourceStatus.LOADING)) }
+            val found: Pair<String, Lyrics>? = if (key == LyricsProvider.SPOTIFY_KEY) {
+                lyricsRepository.fromSpotify(song, model.lyricsSource())?.let { LyricsUtils.toLrcString(it) to it }
+            } else LyricsProvider.fromKey(key)?.let { provider ->
+                lyricsRepository.fromProvider(provider, song)?.let { it.raw to it.lyrics }
+            }
+            if (found == null) {
+                rememberSource(song.id) { it.copy(statuses = it.statuses + (key to LyricsSourceStatus.NOT_FOUND)) }
+                return@launch
+            }
+            lyricsRepository.store(song.id, found.first, key, true)
+            rememberSource(song.id) { it.copy(active = LyricsSourceInfo(key, true),
+                statuses = it.statuses + (key to statusOf(found.second.quality()))) }
+            mutableLyrics.update { it.copy(songId = song.id, lyrics = found.second, loading = false) }
+        }
+    }
+
     /** Called by the "fetch" dialog: the source chain, then its picker when asked for. */
     fun fetchLyricsForCurrentSong(forcePick: Boolean) {
         val song = stablePlayerState.value.currentSong ?: return
         lyricsJob?.cancel()
         mutableLyricsSearch.value = LyricsSearchUiState.Loading
         lyricsJob = scope.launch {
-            val direct = if (forcePick) null else lyricsRepository.fromSpotify(song, model.lyricsSource()) ?: lyricsRepository.fromLrcLib(song)
+            val direct = if (forcePick) null else {
+                lyricsRepository.fromSpotify(song, model.lyricsSource()) ?: lyricsRepository.auto(song).best?.also {
+                    lyricsRepository.store(song.id, it.raw, it.provider.key, false)
+                    rememberSource(song.id) { m -> m.copy(active = LyricsSourceInfo(it.provider.key, false)) }
+                }?.lyrics
+            }
             if (direct != null) {
                 mutableLyrics.update { it.copy(songId = song.id, lyrics = direct, loading = false) }
                 mutableLyricsSearch.value = LyricsSearchUiState.Success(direct)

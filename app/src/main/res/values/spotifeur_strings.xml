@@ -32,8 +32,8 @@
     <string name="settings_navbar_full">Full width</string>
     <string name="settings_quality_lists_title">Quality in lists</string>
     <string name="settings_quality_lists_subtitle">Show the known format next to each track</string>
-    <string name="settings_lyrics_fallback_title">LRCLIB fallback</string>
-    <string name="settings_lyrics_fallback_subtitle">Look for lyrics on LRCLIB when Spotify has none</string>
+    <string name="settings_lyrics_fallback_title">Online lyrics providers</string>
+    <string name="settings_lyrics_fallback_subtitle">Look for lyrics on LyricsPlus, BetterLyrics, LRCLIB, SimpMusic and KuGou when Spotify has none</string>
     <string name="settings_cache_images_title">Cached artwork</string>
     <string name="settings_cache_lyrics_title">Saved lyrics</string>
     <string name="settings_cache_lyrics_subtitle">Lyrics you picked or imported</string>

@@ -6,7 +6,11 @@ import fr.spotifeur.data.SpotifyLyricsSource
 import fr.spotifeur.data.model.Lyrics
 import fr.spotifeur.data.model.Song
 import fr.spotifeur.utils.LyricsUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -29,11 +33,28 @@ data class LrcLibRecord(
     val syncedLyrics: String?,
 )
 
+/** What a provider returned: [raw] is stored as is, [lyrics] is its parsed form. */
+data class ProviderLyrics(val provider: LyricsProvider, val raw: String, val lyrics: Lyrics)
+
+/** The best answer of all providers and the quality each one had (see [quality]). */
+data class AutoLyrics(val best: ProviderLyrics?, val qualities: Map<LyricsProvider, Int>)
+
+/** Where saved lyrics came from: a provider key (or "spotify"), and whether the user picked it. */
+data class LyricsSourceInfo(val key: String, val manual: Boolean)
+
+/** 3 word by word, 2 line by line, 1 plain text, 0 none. */
+fun Lyrics.quality(): Int = when {
+    synced?.any { !it.words.isNullOrEmpty() } == true -> 3
+    !synced.isNullOrEmpty() -> 2
+    !plain.isNullOrEmpty() -> 1
+    else -> 0
+}
+
 data class LyricsSearchResult(val record: LrcLibRecord, val lyrics: Lyrics, val rawLyrics: String)
 
 /**
- * Spotify's own lyrics first when the track comes from Spotify, then LRCLIB.
- * LRCLIB only ever receives a title, an artist, an album and a duration.
+ * Spotify's own lyrics first when the track comes from Spotify, then the online providers (see [LyricsProvider]).
+ * They only ever receive a title, an artist, an album and a duration (SimpMusic: the YouTube Music video id).
  */
 class LyricsRepository(context: Context) {
     private val directory = File(context.applicationContext.filesDir, "lyrics").apply { mkdirs() }
@@ -52,17 +73,32 @@ class LyricsRepository(context: Context) {
         cacheFile(songId).takeIf(File::exists)?.readText()?.let(LyricsUtils::parseLyrics)?.takeIf(::hasContent)
     }
 
-    suspend fun store(songId: String, raw: String) = withContext(Dispatchers.IO) { cacheFile(songId).writeText(raw) }
-    suspend fun forget(songId: String) = withContext(Dispatchers.IO) { cacheFile(songId).delete(); Unit }
+    private fun sourceFile(songId: String) = File(cacheFile(songId).path.removeSuffix(".lrc") + ".src")
+
+    /** Keeps [raw] for the song. [source] is the provider it came from, [manual] is true when the user picked it. */
+    suspend fun store(songId: String, raw: String, source: String? = null, manual: Boolean = false) = withContext(Dispatchers.IO) {
+        cacheFile(songId).writeText(raw)
+        if (source != null) sourceFile(songId).writeText(source + "\n" + if (manual) "manual" else "auto") else sourceFile(songId).delete()
+        Unit
+    }
+    suspend fun forget(songId: String) = withContext(Dispatchers.IO) { cacheFile(songId).delete(); sourceFile(songId).delete(); Unit }
     suspend fun clear() = withContext(Dispatchers.IO) { directory.listFiles()?.forEach(File::delete); Unit }
+
+    /** Where the saved lyrics of the song came from, when known. */
+    suspend fun source(songId: String): LyricsSourceInfo? = withContext(Dispatchers.IO) {
+        val lines = sourceFile(songId).takeIf(File::exists)?.readLines() ?: return@withContext null
+        lines.firstOrNull()?.takeIf(String::isNotBlank)?.let { LyricsSourceInfo(it, lines.getOrNull(1) == "manual") }
+    }
 
     suspend fun fromSpotify(song: Song, source: SpotifyLyricsSource?): Lyrics? {
         if (song.isLocal || source == null) return null
-        return try { source.fetch(song.id)?.also { store(song.id, it.toStoredText()) } } catch (_: SpotifyFailure) { null }
+        return try { source.fetch(song.id)?.also { store(song.id, it.toStoredText(), LyricsProvider.SPOTIFY_KEY, false) } } catch (_: SpotifyFailure) { null }
     }
 
     /** The exact LRCLIB lookup first, then its text search, keeping results close in duration. */
-    suspend fun fromLrcLib(song: Song): Lyrics? {
+    suspend fun fromLrcLib(song: Song): Lyrics? = lrcLibRaw(song)?.let(LyricsUtils::parseLyrics)?.takeIf(::hasContent)
+
+    private suspend fun lrcLibRaw(song: Song): String? {
         val seconds = (song.duration / 1000).toInt()
         val exact = runCatching {
             get("https://lrclib.net/api/get".toHttpUrl().newBuilder()
@@ -72,7 +108,28 @@ class LyricsRepository(context: Context) {
         val record = exact?.takeIf { !it.syncedLyrics.isNullOrBlank() || !it.plainLyrics.isNullOrBlank() }
             ?: search(song.title, song.artist).firstOrNull { kotlin.math.abs(it.record.duration - seconds) <= 5 }?.record
             ?: return null
-        return (record.syncedLyrics?.takeIf(String::isNotBlank) ?: record.plainLyrics)?.let(LyricsUtils::parseLyrics)?.takeIf(::hasContent)
+        return record.syncedLyrics?.takeIf(String::isNotBlank) ?: record.plainLyrics
+    }
+
+    private val providers by lazy { LyricsProviders(client.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()) }
+
+    /** The lyrics of one provider for the song, or null when it has none (or cannot be reached). */
+    suspend fun fromProvider(provider: LyricsProvider, song: Song): ProviderLyrics? {
+        val raw = try {
+            if (provider == LyricsProvider.LRCLIB) lrcLibRaw(song) else providers.fetch(provider, song)
+        } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { null }
+        val lyrics = raw?.let(LyricsUtils::parseLyrics)?.takeIf(::hasContent) ?: return null
+        return ProviderLyrics(provider, raw, lyrics)
+    }
+
+    /**
+     * Asks every provider at once and keeps the best answer: word by word first, then line by line, then
+     * plain text, the provider order breaking ties. Also reports what each provider had.
+     */
+    suspend fun auto(song: Song): AutoLyrics = coroutineScope {
+        val answers = LyricsProvider.entries.map { provider -> async { provider to fromProvider(provider, song) } }.awaitAll()
+        val best = answers.mapNotNull { it.second }.maxWithOrNull(compareBy<ProviderLyrics> { it.lyrics.quality() * 10 - it.provider.ordinal })
+        AutoLyrics(best, answers.associate { (provider, found) -> provider to (found?.lyrics?.quality() ?: 0) })
     }
 
     suspend fun search(title: String, artist: String?): List<LyricsSearchResult> {

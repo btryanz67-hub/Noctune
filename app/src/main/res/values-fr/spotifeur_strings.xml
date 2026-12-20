@@ -32,8 +32,8 @@
     <string name="settings_navbar_full">Pleine largeur</string>
     <string name="settings_quality_lists_title">Qualité dans les listes</string>
     <string name="settings_quality_lists_subtitle">Afficher le format connu à côté de chaque titre</string>
-    <string name="settings_lyrics_fallback_title">Repli sur LRCLIB</string>
-    <string name="settings_lyrics_fallback_subtitle">Chercher les paroles sur LRCLIB quand Spotify n’en a pas</string>
+    <string name="settings_lyrics_fallback_title">Fournisseurs de paroles en ligne</string>
+    <string name="settings_lyrics_fallback_subtitle">Chercher les paroles sur LyricsPlus, BetterLyrics, LRCLIB, SimpMusic et KuGou quand Spotify n’en a pas</string>
     <string name="settings_cache_images_title">Pochettes en cache</string>
     <string name="settings_cache_lyrics_title">Paroles enregistrées</string>
     <string name="settings_cache_lyrics_subtitle">Paroles choisies ou importées</string>

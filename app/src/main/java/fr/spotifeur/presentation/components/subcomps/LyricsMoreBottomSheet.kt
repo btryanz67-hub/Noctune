@@ -66,6 +66,8 @@ fun LyricsMoreBottomSheet(
     onDismissRequest: () -> Unit,
     sheetState: SheetState,
     lyrics: Lyrics?,
+    sourceSummary: String? = null,
+    onOpenLyricsSource: () -> Unit = {},
     showSyncedLyrics: Boolean,
     isSyncControlsVisible: Boolean,
     onSaveLyricsAsLrc: () -> Unit,
@@ -137,6 +139,27 @@ fun LyricsMoreBottomSheet(
                     color = accentColor,
                     style = MaterialTheme.typography.bodyLargeEmphasized
                 )
+                // Lyrics source (providers)
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.lyrics_source_title)) },
+                    supportingContent = sourceSummary?.let { { Text(it) } },
+                    leadingContent = { Icon(imageVector = Icons.Rounded.Tune, contentDescription = null) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 8.dp, bottomEnd = 8.dp))
+                        .background(itemBackgroundColor)
+                        .clickable {
+                            onDismissRequest()
+                            onOpenLyricsSource()
+                        },
+                    colors = ListItemDefaults.colors(
+                        containerColor = Color.Transparent,
+                        headlineColor = contentColor,
+                        supportingColor = contentColor.copy(alpha = 0.7f),
+                        leadingIconColor = contentColor
+                    )
+                )
+
                  // Save lyrics to .lrc
                 if (lyrics != null) {
                     ListItem(
@@ -149,7 +172,7 @@ fun LyricsMoreBottomSheet(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 8.dp, bottomEnd = 8.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(itemBackgroundColor)
                             .clickable {
                                 onDismissRequest()
@@ -166,11 +189,7 @@ fun LyricsMoreBottomSheet(
                 // Translate via AI
 
                 // Reset imported lyrics
-                val resetShape = if (lyrics != null) {
-                    RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
-                } else {
-                    RoundedCornerShape(24.dp)
-                }
+                val resetShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
 
                 ListItem(
                     headlineContent = { Text(stringResource(R.string.lyrics_reset_imported)) },
