@@ -69,6 +69,30 @@ class LyricsRepository(context: Context) {
 
     suspend fun fromKugou(song: Song): Lyrics? = fetchBetterLyrics(song, "kugou")
 
+    /** QQ supplies word-timed QRC; convert its XML envelope into the app's word-synced model. */
+    suspend fun fromQQ(song: Song): Lyrics? = fetchBetterLyrics(song, "qq")
+
+    /** Unison is a community-curated source and can return TTML, LRC or plain text. */
+    suspend fun fromUnison(song: Song): Lyrics? = runCatching {
+        val url = "https://unison.betterlyrics.org/lyrics".toHttpUrl().newBuilder()
+            .addQueryParameter("song", song.title)
+            .addQueryParameter("artist", song.artist)
+            .addQueryParameter("album", song.album)
+            .addQueryParameter("duration", ((song.duration / 1000).coerceAtLeast(0)).toString())
+            .build().toString()
+        val data = JSONObject(get(url)).takeIf { it.optBoolean("success") }?.optJSONObject("data")
+            ?: return@runCatching null
+        val raw = data.optString("lyrics").takeIf(String::isNotBlank) ?: return@runCatching null
+        val format = data.optString("format")
+        val parsed = when (format) {
+            "ttml" -> fr.spotifeur.utils.TtmlLyricsParser.parseToEnhancedLrc(raw)?.let(LyricsUtils::parseLyrics)
+            "lrc" -> LyricsUtils.parseLyrics(raw)
+            "plain" -> Lyrics(plain = raw.lines().filter(String::isNotBlank), areFromRemote = true)
+            else -> null
+        }
+        parsed?.takeIf(::hasContent)?.also { store(song.id, raw) }
+    }.getOrNull()
+
     private suspend fun fetchBetterLyrics(song: Song, provider: String): Lyrics? = runCatching {
         val url = "https://api.betterlyrics.org/$provider/getLyrics".toHttpUrl().newBuilder()
             .addQueryParameter("song", song.title)
@@ -80,9 +104,32 @@ class LyricsRepository(context: Context) {
         val raw = json.optString("lyrics").takeIf(String::isNotBlank)
             ?: json.optString("ttml").takeIf(String::isNotBlank)
             ?: return@runCatching null
+        if (provider == "qq") return@runCatching parseQrc(raw)?.also { store(song.id, raw) }
         val lrc = if (provider == "ttml") fr.spotifeur.utils.TtmlLyricsParser.parseToEnhancedLrc(raw) else raw
         lrc?.let(LyricsUtils::parseLyrics)?.takeIf(::hasContent)?.also { store(song.id, lrc) }
     }.getOrNull()
+
+    private fun parseQrc(xml: String): Lyrics? {
+        val content = Regex("LyricContent=\"([\\s\\S]*?)\"").find(xml)?.groupValues?.get(1)
+            ?: return null
+        val qrc = content.replace("&quot;", "\"").replace("&amp;", "&")
+            .replace("&lt;", "<").replace("&gt;", ">").replace("&apos;", "'")
+        val linePattern = Regex("\\[(\\d+),(\\d+)](.*)")
+        val wordPattern = Regex("\\((\\d+),(\\d+)\\)([^()]*)")
+        val lines = qrc.lineSequence().mapNotNull { line ->
+            val match = linePattern.matchEntire(line.trim()) ?: return@mapNotNull null
+            val start = match.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+            val body = match.groupValues[3]
+            val words = wordPattern.findAll(body).mapNotNull { word ->
+                val time = word.groupValues[1].toIntOrNull() ?: return@mapNotNull null
+                val text = word.groupValues[3]
+                if (text.isBlank()) null else fr.spotifeur.data.model.SyncedWord(time, text)
+            }.toList()
+            val text = if (words.isNotEmpty()) words.joinToString("") { it.word } else body.trim()
+            if (text.isBlank()) null else fr.spotifeur.data.model.SyncedLine(start, text, words.takeIf { it.isNotEmpty() })
+        }.toList()
+        return lines.takeIf { it.isNotEmpty() }?.let { Lyrics(synced = it, areFromRemote = true) }
+    }
 
     /** The exact LRCLIB lookup first, then its text search, keeping results close in duration. */
     suspend fun fromLrcLib(song: Song): Lyrics? {
