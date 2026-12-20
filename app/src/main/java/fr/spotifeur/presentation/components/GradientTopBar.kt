@@ -154,18 +154,6 @@ fun HomeGradientTopBar(
                         contentDescription = stringResource(R.string.history_title)
                     )
                 }
-                FilledIconButton(
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    onClick = onSettingsClick
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.rounded_settings_24),
-                        contentDescription = stringResource(R.string.common_settings)
-                    )
-                }
             }
         },
         colors = topAppBarColors(containerColor = Color.Transparent)

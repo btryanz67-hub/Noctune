@@ -115,7 +115,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
             BottomNavItem("Home", R.string.nav_bar_home, R.drawable.rounded_home_24, R.drawable.home_24_rounded_filled, Screen.Home),
             BottomNavItem("Search", R.string.nav_bar_search, R.drawable.rounded_search_24, R.drawable.rounded_search_24, Screen.Search),
             BottomNavItem("Library", R.string.nav_bar_library, R.drawable.rounded_library_music_24, R.drawable.round_library_music_24, Screen.Library),
-            BottomNavItem("Settings", R.string.nav_bar_settings, R.drawable.rounded_settings_24, R.drawable.rounded_settings_24, Screen.Settings),
+            BottomNavItem("You", R.string.nav_bar_you, R.drawable.rounded_person_24, R.drawable.rounded_person_24, Screen.You),
         )
     }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -284,11 +284,10 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                 backdrop = glassLayer,
                                 modifier = Modifier.fillMaxSize(),
                                 shape = { PrismalRoundedRectangle(if (navBarStyle == NavBarStyle.DEFAULT) navBarHeight / 2 else animatedNavBarCornerRadius.value) },
-                                blurRadius = 5.dp,
+                                blurRadius = 3.dp,
                                 surfaceColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f),
                                 refractionHeightPx = with(density) { 22.dp.toPx() },
                                 refractionAmountPx = with(density) { 40.dp.toPx() },
-                                chromaticAberration = 0.5f,
                             ) { navBarContent() }
                         }
                     }

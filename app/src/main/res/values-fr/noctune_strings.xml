@@ -16,5 +16,11 @@
     </plurals>
     <string name="home_streak_start">Lancez une série aujourd’hui</string>
     <string name="nav_bar_settings">Réglages</string>
+    <string name="nav_bar_you">Vous</string>
+    <string name="you_title">Vous</string>
+    <string name="you_accounts">Comptes</string>
+    <string name="you_sign_in">Se connecter</string>
+    <string name="you_manage">Gérer</string>
+    <string name="you_connected">Connecté</string>
     <string name="home_streak_keep">Écoutez aujourd’hui pour la prolonger</string>
 </resources>

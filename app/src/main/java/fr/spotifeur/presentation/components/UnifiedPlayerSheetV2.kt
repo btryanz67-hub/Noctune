@@ -691,7 +691,7 @@ fun UnifiedPlayerSheetV2(
                         if (glassLayer != null && !disableBlurAllOver) {
                             // Liquid glass behind the collapsed mini player: it blurs and refracts the screen
                             // behind it, tinted with the album colours, and fades out as the sheet expands.
-                            val glassBlurPx = with(density) { 6.dp.toPx() }
+                            val glassBlurPx = with(density) { 4.dp.toPx() }
                             val glassRefractionHeightPx = with(density) { 18.dp.toPx() }
                             val glassRefractionAmountPx = with(density) { 32.dp.toPx() }
                             Box(
@@ -723,7 +723,6 @@ fun UnifiedPlayerSheetV2(
                                                 blurRadiusPx = glassBlurPx,
                                                 refractionHeightPx = glassRefractionHeightPx,
                                                 refractionAmountPx = glassRefractionAmountPx,
-                                                chromaticAberration = 0.4f,
                                             )
                                         },
                                         specular = { PrismalSpecular(width = 1.2.dp, alpha = 0.9f) },

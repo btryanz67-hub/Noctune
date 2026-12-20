@@ -3,12 +3,18 @@ package fr.spotifeur.presentation.components
 import fr.spotifeur.presentation.navigation.navigateToTopLevelSafely
 
 import android.os.SystemClock
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -133,44 +139,81 @@ private fun PlayerInternalNavigationItemsRow(
             .padding(start = 10.dp, end = 10.dp, bottom = innerRowPadding)
             .fillMaxWidth()
     }
+    val barScope = rememberCoroutineScope()
+    val density = LocalDensity.current
     BoxWithConstraints(modifier = rowModifier) {
-    // A glass bubble springs to the selected tab, like the liquid glass tab bar of the demo.
+    // A glass lens follows the selected tab, springs there when the tab changes and can be dragged
+    // from tab to tab; it swells and bends light more while it moves.
     val glassLayer = fr.noctune.design.LocalNoctuneGlassLayer.current
+    val count = navItems.size.coerceAtLeast(1)
     val selectedIndex = navItems.indexOfFirst { it.screen.route == currentRoute }
-    val bubbleWidth = maxWidth / navItems.size.coerceAtLeast(1)
-    val bubbleX by animateDpAsState(
-        targetValue = bubbleWidth * selectedIndex.coerceAtLeast(0),
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 380f),
-        label = "navBubbleX",
-    )
+    val itemWidthPx = constraints.maxWidth.toFloat() / count
+    val bubbleX = remember { Animatable(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var placed by remember { mutableStateOf(false) }
+    val lensSpring = remember { spring<Float>(dampingRatio = 0.62f, stiffness = 380f) }
+    LaunchedEffect(selectedIndex, itemWidthPx) {
+        if (!dragging && selectedIndex >= 0 && itemWidthPx > 0f) {
+            val target = itemWidthPx * selectedIndex
+            // The first placement is not animated.
+            if (!placed) { placed = true; bubbleX.snapTo(target) } else bubbleX.animateTo(target, lensSpring)
+        }
+    }
+    val nearestIndex by remember(itemWidthPx, count) {
+        derivedStateOf { if (itemWidthPx > 0f) (bubbleX.value / itemWidthPx).roundToInt().coerceIn(0, count - 1) else 0 }
+    }
+    val activeIndex = if (dragging) nearestIndex else selectedIndex
+    val swell by animateFloatAsState(if (dragging || bubbleX.isRunning) 1f else 0f, spring(0.7f, 400f), label = "navBubbleSwell")
     val bubbleAlpha by animateFloatAsState(if (selectedIndex >= 0) 1f else 0f, tween(200), label = "navBubbleAlpha")
+    val bubbleHeight = maxHeight - 12.dp
+    val dragModifier = Modifier.pointerInput(itemWidthPx, count, navItems) {
+        detectHorizontalDragGestures(
+            onDragStart = { dragging = true },
+            onDragEnd = {
+                val index = nearestIndex
+                dragging = false
+                barScope.launch { bubbleX.animateTo(itemWidthPx * index, lensSpring) }
+                val route = navItems[index].screen.route
+                if (route != latestCurrentRoute && latestNavigationEnabled) navController.navigateToTopLevelSafely(route)
+            },
+            onDragCancel = {
+                dragging = false
+                barScope.launch { bubbleX.animateTo(itemWidthPx * selectedIndex.coerceAtLeast(0), lensSpring) }
+            },
+        ) { change, delta ->
+            change.consume()
+            barScope.launch { bubbleX.snapTo((bubbleX.value + delta).coerceIn(0f, itemWidthPx * (count - 1))) }
+        }
+    }
     if (glassLayer != null && bubbleAlpha > 0.01f) {
-        val density = LocalDensity.current
-        val bubbleHeight = maxHeight - 12.dp
         PrismalGlassSurface(
             backdrop = glassLayer,
             modifier = Modifier
-                .offset(x = bubbleX, y = 6.dp)
-                .width(bubbleWidth)
+                .offset { IntOffset(bubbleX.value.roundToInt(), with(density) { 6.dp.roundToPx() }) }
+                .width(with(density) { itemWidthPx.toDp() })
                 .height(bubbleHeight)
-                .graphicsLayer { alpha = bubbleAlpha },
+                .graphicsLayer {
+                    alpha = bubbleAlpha
+                    scaleX = 1f + 0.10f * swell
+                    scaleY = 1f + 0.08f * swell
+                },
             shape = { PrismalRoundedRectangle(bubbleHeight / 2) },
             blurRadius = 1.dp,
-            surfaceColor = Color.White.copy(alpha = 0.14f),
-            refractionHeightPx = with(density) { 14.dp.toPx() },
-            refractionAmountPx = with(density) { 26.dp.toPx() },
-            chromaticAberration = 0.5f,
+            surfaceColor = Color.White.copy(alpha = 0.12f + 0.06f * swell),
+            refractionHeightPx = with(density) { (14.dp + 8.dp * swell).toPx() },
+            refractionAmountPx = with(density) { (26.dp + 22.dp * swell).toPx() },
+            chromaticAberration = 0.5f + 0.4f * swell,
         ) {}
     }
     Row(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(dragModifier),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically
     ) {
         val scope = rememberCoroutineScope()
         var lastSearchTapTimestamp by remember { mutableStateOf(0L) }
-        navItems.forEach { item ->
-            val isSelected = currentRoute != null && currentRoute == item.screen.route
+        navItems.forEachIndexed { index, item ->
+            val isSelected = activeIndex == index
             val selectedColor = MaterialTheme.colorScheme.primary
             val unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant
             val indicatorColorFromTheme = MaterialTheme.colorScheme.secondaryContainer
