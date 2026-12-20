@@ -53,6 +53,9 @@ class LyricsRepository(context: Context) {
     }
 
     suspend fun store(songId: String, raw: String) = withContext(Dispatchers.IO) { cacheFile(songId).writeText(raw) }
+
+    /** Persist the selected parsed result after parallel providers have been ranked. */
+    suspend fun store(songId: String, lyrics: Lyrics) = store(songId, lyrics.toStoredText())
     suspend fun forget(songId: String) = withContext(Dispatchers.IO) { cacheFile(songId).delete(); Unit }
     suspend fun clear() = withContext(Dispatchers.IO) { directory.listFiles()?.forEach(File::delete); Unit }
 
