@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,10 +31,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import com.styropyr0.prismal.PrismalGlassSurface
-import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
-import com.styropyr0.prismal.sources.prismalGlassLayer
-import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +64,9 @@ import fr.spotifeur.presentation.components.DismissUndoBar
 import fr.spotifeur.presentation.components.MiniPlayerBottomSpacer
 import fr.spotifeur.presentation.components.MiniPlayerHeight
 import fr.spotifeur.presentation.components.PlayerInternalNavigationBar
+import liquidglass.backdropSource
+import liquidglass.liquidGlass
+import liquidglass.rememberBackdropState
 import fr.spotifeur.presentation.components.UnifiedPlayerSheetV2
 import fr.spotifeur.presentation.components.calculatePlayerSheetCollapsedTargetY
 import fr.spotifeur.presentation.components.resolveNavBarOccupiedHeight
@@ -115,6 +115,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
             BottomNavItem("Home", R.string.nav_bar_home, R.drawable.rounded_home_24, R.drawable.home_24_rounded_filled, Screen.Home),
             BottomNavItem("Search", R.string.nav_bar_search, R.drawable.rounded_search_24, R.drawable.rounded_search_24, Screen.Search),
             BottomNavItem("Library", R.string.nav_bar_library, R.drawable.rounded_library_music_24, R.drawable.round_library_music_24, Screen.Library),
+            BottomNavItem("Settings", R.string.nav_bar_settings, R.drawable.rounded_settings_24, R.drawable.rounded_settings_24, Screen.Settings),
         )
     }
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -184,9 +185,9 @@ fun SpotifeurMain(model: SpotifeurModel) {
     LaunchedEffect(hapticsEnabled, rootView) { rootView.rootView?.isHapticFeedbackEnabled = hapticsEnabled }
     val scopedHaptics = remember(platformHaptics, hapticsEnabled) { if (hapticsEnabled) platformHaptics else NoOpHapticFeedback }
     // The main content is recorded here; the navigation bar draws liquid glass over it.
-    val glassLayer = rememberPrismalGlassLayer()
+    val backdrop = rememberBackdropState()
     CompositionLocalProvider(
-        fr.noctune.design.LocalNoctuneGlassLayer provides glassLayer,
+        fr.noctune.design.LocalNoctuneBackdrop provides backdrop,
         LocalAppHapticsConfig provides remember(hapticsEnabled) { AppHapticsConfig(enabled = hapticsEnabled) },
         LocalHapticFeedback provides scopedHaptics,
     ) {
@@ -278,16 +279,21 @@ fun SpotifeurMain(model: SpotifeurModel) {
                         if (disableBlurAllOver) {
                             navBarContent()
                         } else {
-                            // Liquid glass: blurs and refracts the screen behind the bar. A light tint keeps icons readable.
-                            PrismalGlassSurface(
-                                backdrop = glassLayer,
-                                modifier = Modifier.fillMaxSize(),
-                                shape = { PrismalRoundedRectangle(animatedNavBarCornerRadius.value) },
-                                blurRadius = 5.dp,
-                                surfaceColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f),
-                                refractionHeightPx = with(density) { 22.dp.toPx() },
-                                refractionAmountPx = with(density) { 40.dp.toPx() },
-                                chromaticAberration = 0.5f,
+                            // Liquid glass: refracts and blurs the screen behind the bar (see liquidglass/LiquidGlass.kt).
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .liquidGlass(
+                                        backdrop,
+                                        cornerRadius = animatedNavBarCornerRadius.value,
+                                        refraction = 16.dp,
+                                        rimWidth = 22.dp,
+                                    )
+                                    .border(
+                                        0.8.dp,
+                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
+                                        RoundedCornerShape(animatedNavBarCornerRadius.value),
+                                    )
                             ) { navBarContent() }
                         }
                     }
@@ -333,7 +339,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                             }
                         }
                     }
-                    .prismalGlassLayer(glassLayer)
+                    .backdropSource(backdrop)
             ) {
                 AppNavigation(
                     model = model,

@@ -14,6 +14,7 @@
         <item quantity="one">%1$d jour d’affilée</item>
         <item quantity="other">%1$d jours d’affilée</item>
     </plurals>
-    <string name="home_streak_start">Écoutez aujourd’hui pour lancer une série</string>
+    <string name="home_streak_start">Lancez une série aujourd’hui</string>
+    <string name="nav_bar_settings">Réglages</string>
     <string name="home_streak_keep">Écoutez aujourd’hui pour la prolonger</string>
 </resources>
