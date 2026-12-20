@@ -804,15 +804,37 @@ fun LyricsSheet(
                                 footer = {
                                     if (lyrics?.areFromRemote == true) {
                                         item(key = "provider_text") {
-                                            ProviderText(
-                                                providerText = stringResource(R.string.lyrics_provided_by),
-                                                uri = stringResource(R.string.lyrics_lrclib_uri),
-                                                textAlign = TextAlign.Center,
-                                                accentColor = lyricHighlightColor,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 16.dp)
-                                            )
+                                            if (lyrics?.sourceLabel == "Lyrics from Unison") {
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    ProviderText(
+                                                        providerText = lyrics?.sourceLabel ?: "Lyrics from Unison",
+                                                        uri = lyrics?.sourceUrl ?: "https://unison.betterlyrics.org",
+                                                        textAlign = TextAlign.Center,
+                                                        accentColor = lyricHighlightColor,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                    lyrics?.attributionName?.let { submitter ->
+                                                        ProviderText(
+                                                            providerText = "Submitted by $submitter",
+                                                            uri = lyrics?.attributionUrl ?: "https://unison.betterlyrics.org",
+                                                            textAlign = TextAlign.Center,
+                                                            accentColor = lyricHighlightColor,
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        )
+                                                    }
+                                                }
+                                            } else {
+                                                ProviderText(
+                                                    providerText = stringResource(R.string.lyrics_provided_by),
+                                                    uri = stringResource(R.string.lyrics_lrclib_uri),
+                                                    textAlign = TextAlign.Center,
+                                                    accentColor = lyricHighlightColor,
+                                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -845,6 +867,31 @@ fun LyricsSheet(
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
+                                }
+                                if (lyrics?.sourceLabel == "Lyrics from Unison") {
+                                    item(key = "unison_source_credit") {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            ProviderText(
+                                                providerText = lyrics?.sourceLabel ?: "Lyrics from Unison",
+                                                uri = lyrics?.sourceUrl ?: "https://unison.betterlyrics.org",
+                                                textAlign = TextAlign.Center,
+                                                accentColor = lyricHighlightColor,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            lyrics?.attributionName?.let { submitter ->
+                                                ProviderText(
+                                                    providerText = "Submitted by $submitter",
+                                                    uri = lyrics?.attributionUrl ?: "https://unison.betterlyrics.org",
+                                                    textAlign = TextAlign.Center,
+                                                    accentColor = lyricHighlightColor,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
