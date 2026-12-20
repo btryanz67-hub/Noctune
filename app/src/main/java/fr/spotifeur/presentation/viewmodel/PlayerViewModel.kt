@@ -276,6 +276,8 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         scope.launch {
             stablePlayerState.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id }.collect { song ->
                 mutableSlice.value = FullPlayerSlice()
+                // Prefetch lyrics as soon as the selected/current track changes, even while paused.
+                if (song != null) loadLyricsForCurrentSong()
                 val art = song?.albumArtUriString
                 if (art != null) launch {
                     val pair = colorProcessor.getOrGenerateColorScheme(art, AlbumArtPaletteStyle.fromStorageKey(settings.value.palette))
