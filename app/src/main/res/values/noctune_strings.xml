@@ -33,4 +33,6 @@
     <string name="lyrics_source_line">Synced line by line</string>
     <string name="lyrics_source_plain">Not synced</string>
     <string name="lyrics_source_none">Not found</string>
+    <string name="settings_full_glass_title">Full liquid glass</string>
+    <string name="settings_full_glass_subtitle">Real blur and refraction on the navigation bar, its lens and the mini player. Looks best but is heavier; keep it off if the app lags.</string>
 </resources>

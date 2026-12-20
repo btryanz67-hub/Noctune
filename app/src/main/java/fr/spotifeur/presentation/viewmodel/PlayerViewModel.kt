@@ -194,6 +194,8 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     }.distinctUntilChanged().stateIn(scope, SharingStarted.Eagerly, PlayerConfigSlice())
     val navBarCompactMode: StateFlow<Boolean> = settings.map { it.navBarCompact }.distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, settings.value.navBarCompact)
+    val fullGlass: StateFlow<Boolean> = settings.map { it.fullGlass }.distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, settings.value.fullGlass)
     val disableBlurAllOver: StateFlow<Boolean> = settings.map { it.disableBlur }.distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, settings.value.disableBlur)
 

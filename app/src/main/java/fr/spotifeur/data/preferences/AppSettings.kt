@@ -14,6 +14,8 @@ data class AppSettings(
     val language: String = LANGUAGE_SYSTEM,
     val useSmoothCorners: Boolean = true,
     val disableBlur: Boolean = false,
+    /** Real glass (blur and refraction of the screen behind) on the navigation lens; heavier, off by default. */
+    val fullGlass: Boolean = false,
     val showScrollbar: Boolean = true,
     val playerTheme: String = ThemePreference.ALBUM_ART,
     val palette: String = AlbumArtPaletteStyle.default.storageKey,
@@ -73,7 +75,7 @@ data class AppSettings(
     val homeLayout: List<ShelfConfig> get() = HomeLayout.decode(homeShelves)
     fun toJson(): JSONObject = JSONObject()
         .put("themeMode", themeMode).put("language", language).put("useSmoothCorners", useSmoothCorners)
-        .put("disableBlur", disableBlur).put("showScrollbar", showScrollbar).put("playerTheme", playerTheme)
+        .put("disableBlur", disableBlur).put("fullGlass", fullGlass).put("showScrollbar", showScrollbar).put("playerTheme", playerTheme)
         .put("palette", palette).put("carouselStyle", carouselStyle).put("showPlayerFileInfo", showPlayerFileInfo)
         .put("showQualityInLists", showQualityInLists).put("collagePattern", collagePattern)
         .put("collageAutoRotate", collageAutoRotate).put("navBarStyle", navBarStyle).put("navBarCompact", navBarCompact)
@@ -113,6 +115,7 @@ data class AppSettings(
                 language = json.optString("language", d.language),
                 useSmoothCorners = json.optBoolean("useSmoothCorners", d.useSmoothCorners),
                 disableBlur = json.optBoolean("disableBlur", d.disableBlur),
+                fullGlass = json.optBoolean("fullGlass", d.fullGlass),
                 showScrollbar = json.optBoolean("showScrollbar", d.showScrollbar),
                 playerTheme = json.optString("playerTheme", d.playerTheme),
                 palette = json.optString("palette", d.palette),

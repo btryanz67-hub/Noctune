@@ -186,7 +186,11 @@ fun SpotifeurMain(model: SpotifeurModel) {
     LaunchedEffect(hapticsEnabled, rootView) { rootView.rootView?.isHapticFeedbackEnabled = hapticsEnabled }
     val scopedHaptics = remember(platformHaptics, hapticsEnabled) { if (hapticsEnabled) platformHaptics else NoOpHapticFeedback }
     // The main content is recorded here; the navigation bar draws liquid glass over it.
-    val glassLayer = rememberPrismalGlassLayer()
+    val recordedLayer = rememberPrismalGlassLayer()
+    // Real glass samples (blur + refraction) the recorded screen on every frame, which is heavy. Without it
+    // the bar, its lens and the mini player use a light drawn glass and the screen is not recorded at all.
+    val fullGlass by playerViewModel.fullGlass.collectAsStateWithLifecycle()
+    val glassLayer = recordedLayer.takeIf { fullGlass && !disableBlurAllOver }
     CompositionLocalProvider(
         fr.noctune.design.LocalNoctuneGlassLayer provides glassLayer,
         LocalAppHapticsConfig provides remember(hapticsEnabled) { AppHapticsConfig(enabled = hapticsEnabled) },
@@ -289,15 +293,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                             androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface
                         ) {
                             Box(modifier = barModifier) {
-                                PrismalGlassSurface(
-                                    backdrop = glassLayer,
-                                    modifier = Modifier.fillMaxSize(),
-                                    shape = { PrismalRoundedRectangle(if (navBarStyle == NavBarStyle.DEFAULT) navBarHeight / 2 else animatedNavBarCornerRadius.value) },
-                                    blurRadius = 3.dp,
-                                    surfaceColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.06f),
-                                    refractionHeightPx = with(density) { 22.dp.toPx() },
-                                    refractionAmountPx = with(density) { 40.dp.toPx() },
-                                ) {
+                                val glassDecor: @Composable () -> Unit = {
                                     Box(
                                         Modifier
                                             .fillMaxSize()
@@ -323,6 +319,25 @@ fun SpotifeurMain(model: SpotifeurModel) {
                                                 barShape
                                             )
                                     )
+                                }
+                                if (glassLayer != null) {
+                                PrismalGlassSurface(
+                                    backdrop = glassLayer,
+                                    modifier = Modifier.fillMaxSize(),
+                                    shape = { PrismalRoundedRectangle(if (navBarStyle == NavBarStyle.DEFAULT) navBarHeight / 2 else animatedNavBarCornerRadius.value) },
+                                    blurRadius = 3.dp,
+                                    surfaceColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.06f),
+                                    refractionHeightPx = with(density) { 22.dp.toPx() },
+                                    refractionAmountPx = with(density) { 40.dp.toPx() },
+                                ) {
+                                        glassDecor()
+                                    }
+                                } else {
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.74f), barShape)
+                                    ) { glassDecor() }
                                 }
                                 navBarContent()
                             }
@@ -370,7 +385,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                             }
                         }
                     }
-                    .prismalGlassLayer(glassLayer)
+                    .then(if (glassLayer != null) Modifier.prismalGlassLayer(glassLayer) else Modifier)
             ) {
                 AppNavigation(
                     model = model,

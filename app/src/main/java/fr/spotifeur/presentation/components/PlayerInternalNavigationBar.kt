@@ -24,6 +24,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -247,7 +252,7 @@ private fun PlayerInternalNavigationItemsRow(
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
             .drawWithContent {
                 drawContent()
-                if (bubbleAlpha > 0.01f && glassLayer != null) {
+                if (bubbleAlpha > 0.01f) {
                     val w = itemWidthPx * (1f + 0.26f * swell) * 0.985f
                     val h = bubbleHeightPx * (1f + 0.26f * swell) * 0.985f
                     val cx = bubbleX.value + itemWidthPx / 2f
@@ -271,25 +276,17 @@ private fun PlayerInternalNavigationItemsRow(
             enabled = currentRoute != null,
         )
     }
-    if (glassLayer != null && bubbleAlpha > 0.01f) {
-        PrismalGlassSurface(
-            backdrop = glassLayer,
-            modifier = Modifier
-                .offset { IntOffset(bubbleX.value.roundToInt(), bubbleInsetPx.roundToInt()) }
-                .width(with(density) { itemWidthPx.toDp() })
-                .height(with(density) { bubbleHeightPx.toDp() })
-                .graphicsLayer {
-                    alpha = bubbleAlpha
-                    scaleX = 1f + 0.26f * swell
-                    scaleY = 1f + 0.26f * swell
-                },
-            shape = { PrismalRoundedRectangle(with(density) { (bubbleHeightPx / 2f).toDp() }) },
-            blurRadius = 0.5.dp,
-            surfaceColor = Color.White.copy(alpha = 0.10f + 0.06f * swell),
-            refractionHeightPx = with(density) { (14.dp + 10.dp * swell).toPx() },
-            refractionAmountPx = with(density) { (26.dp + 26.dp * swell).toPx() },
-            chromaticAberration = 0.5f + 0.5f * swell,
-        ) {
+    if (bubbleAlpha > 0.01f) {
+        val lensModifier = Modifier
+            .offset { IntOffset(bubbleX.value.roundToInt(), bubbleInsetPx.roundToInt()) }
+            .width(with(density) { itemWidthPx.toDp() })
+            .height(with(density) { bubbleHeightPx.toDp() })
+            .graphicsLayer {
+                alpha = bubbleAlpha
+                scaleX = 1f + 0.26f * swell
+                scaleY = 1f + 0.26f * swell
+            }
+        val lensContent: @Composable () -> Unit = {
             // The magnified copy of the items, centred on the lens and clipped to it by the glass.
             Box(
                 modifier = Modifier
@@ -321,6 +318,35 @@ private fun PlayerInternalNavigationItemsRow(
                     lens = true,
                 )
             }
+        }
+        if (glassLayer != null) {
+            PrismalGlassSurface(
+                backdrop = glassLayer,
+                modifier = lensModifier,
+                shape = { PrismalRoundedRectangle(with(density) { (bubbleHeightPx / 2f).toDp() }) },
+                blurRadius = 0.5.dp,
+                surfaceColor = Color.White.copy(alpha = 0.10f + 0.06f * swell),
+                refractionHeightPx = with(density) { (14.dp + 10.dp * swell).toPx() },
+                refractionAmountPx = with(density) { (26.dp + 26.dp * swell).toPx() },
+                chromaticAberration = 0.5f + 0.5f * swell,
+            ) { lensContent() }
+        } else {
+            // Light lens: no shader, just a clipped capsule with a glassy gradient and a rim.
+            val lensShape = RoundedCornerShape(percent = 50)
+            Box(
+                modifier = lensModifier
+                    .clip(lensShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.16f))
+                        )
+                    )
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.45f))),
+                        lensShape
+                    )
+            ) { lensContent() }
         }
     }
     }
