@@ -17,6 +17,15 @@ android {
     namespace = "fr.spotifeur"
     compileSdk = 37
 
+    // One fixed debug key, so that each CI build installs over the previous one. It is a debug key
+    // with the public default password: it protects nothing and must never sign a release.
+    signingConfigs.getByName("debug") {
+        storeFile = file("noctune-debug.keystore")
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+    }
+
     defaultConfig {
         // A separate installation keeps the regular account and downloads intact during device tests.
         applicationId = providers.gradleProperty("spotifeurTestApplicationId").getOrElse("fr.spotifeur")

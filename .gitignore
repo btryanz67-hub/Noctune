@@ -9,6 +9,7 @@ build/
 local.properties
 *.keystore
 *.jks
+!app/noctune-debug.keystore
 .idea/
 *.iml
 
