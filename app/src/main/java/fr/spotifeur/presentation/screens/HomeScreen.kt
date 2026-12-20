@@ -63,7 +63,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -148,7 +147,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val navBarCompactMode by ui.navBarCompactMode.collectAsStateWithLifecycle()
     val content = library.content
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val moodLabels = NoctuneMood.entries.associateWith { stringResource(it.labelRes) }
     val history by model.listeningHistory.entries.collectAsStateWithLifecycle()
     val streak = remember(history) { noctuneStreak(history.map { it.playedAt }) }
     val quickPicks = remember(pins, recent, youTubeHome) {
@@ -162,7 +161,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                 withContext(Dispatchers.IO) { fr.spotifeur.data.youtube.YouTubeMusic.searchSongs(mood.query) }
             }.getOrDefault(emptyList())
             val first = tracks.firstOrNull()
-            if (first != null) ui.playSongs(tracks.map { it.toSong() }, first.toSong(), context.getString(mood.labelRes))
+            if (first != null) ui.playSongs(tracks.map { it.toSong() }, first.toSong(), moodLabels.getValue(mood))
         }
     }
     val listState = rememberLazyListState()
