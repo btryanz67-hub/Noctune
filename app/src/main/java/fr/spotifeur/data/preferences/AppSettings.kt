@@ -110,6 +110,8 @@ data class AppSettings(
         const val LYRICS_PROVIDER_AUTO = "auto"
         const val LYRICS_PROVIDER_SPOTIFY = "spotify"
         const val LYRICS_PROVIDER_LRCLIB = "lrclib"
+        const val LYRICS_PROVIDER_BETTERLYRICS = "betterlyrics"
+        const val LYRICS_PROVIDER_KUGOU = "kugou"
 
         /** Unknown or missing fields keep their default, so old backups stay valid. */
         fun fromJson(json: JSONObject): AppSettings {
@@ -134,7 +136,7 @@ data class AppSettings(
                 immersiveLyricsTimeoutMs = json.optLong("immersiveLyricsTimeoutMs", d.immersiveLyricsTimeoutMs),
                 lyricsFallback = json.optBoolean("lyricsFallback", d.lyricsFallback),
                 lyricsProvider = json.optString("lyricsProvider", d.lyricsProvider)
-                    .takeIf { it in setOf(LYRICS_PROVIDER_AUTO, LYRICS_PROVIDER_SPOTIFY, LYRICS_PROVIDER_LRCLIB) } ?: d.lyricsProvider,
+                    .takeIf { it in setOf(LYRICS_PROVIDER_AUTO, LYRICS_PROVIDER_SPOTIFY, LYRICS_PROVIDER_LRCLIB, LYRICS_PROVIDER_BETTERLYRICS, LYRICS_PROVIDER_KUGOU) } ?: d.lyricsProvider,
                 defaultTab = json.optString("defaultTab", d.defaultTab),
                 keepPlayingInBackground = json.optBoolean("keepPlayingInBackground", d.keepPlayingInBackground),
                 pauseOnVolumeZero = json.optBoolean("pauseOnVolumeZero", d.pauseOnVolumeZero),
