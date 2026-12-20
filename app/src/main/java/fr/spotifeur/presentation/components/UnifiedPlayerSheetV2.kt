@@ -11,9 +11,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.foundation.background
-import liquidglass.liquidGlass
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -22,6 +19,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.layout.layout
+import com.styropyr0.prismal.drawPrismalGlass
+import com.styropyr0.prismal.effects.applyPrismalGlassEffects
+import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import com.styropyr0.prismal.specular.PrismalSpecular
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -488,7 +489,7 @@ fun UnifiedPlayerSheetV2(
     // Lit at the top behind the cover, the plain background from the title down. Measured in
     // pixels from the card's top so the mini player shows the top of the same gradient.
     val playerAreaGlowEndPx = with(density) { (containerHeight * 0.5f).toPx() }
-    val backdrop = fr.noctune.design.LocalNoctuneBackdrop.current
+    val glassLayer = fr.noctune.design.LocalNoctuneGlassLayer.current
     val disableBlurAllOver by playerViewModel.disableBlurAllOver.collectAsStateWithLifecycle()
     val playerAreaBrush = remember(playerAreaGlow, playerAreaBackground, playerAreaGlowEndPx) {
         Brush.verticalGradient(
@@ -687,12 +688,12 @@ fun UnifiedPlayerSheetV2(
                                 contentDescription = playerSheetSemanticsDescription
                             }
                     ) {
-                        if (backdrop != null && !disableBlurAllOver) {
-                            // Liquid glass behind the collapsed mini player (see liquidglass/LiquidGlass.kt): it refracts
-                            // the screen behind it, is lightly tinted with the album colours, and fades out as the sheet expands.
-                            // One radius for all corners: the smaller of the card's two, so the glass covers the whole card
-                            // (the card clip still rounds the top corners) and no colour shows past the bottom corners.
-                            val glassRadius = minOf(overallSheetTopCornerRadiusProvider(), playerContentActualBottomRadiusProvider())
+                        if (glassLayer != null && !disableBlurAllOver) {
+                            // Liquid glass behind the collapsed mini player: it blurs and refracts the screen
+                            // behind it, tinted with the album colours, and fades out as the sheet expands.
+                            val glassBlurPx = with(density) { 6.dp.toPx() }
+                            val glassRefractionHeightPx = with(density) { 18.dp.toPx() }
+                            val glassRefractionAmountPx = with(density) { 32.dp.toPx() }
                             Box(
                                 modifier = Modifier
                                     .layout { measurable, constraints ->
@@ -705,17 +706,31 @@ fun UnifiedPlayerSheetV2(
                                     .graphicsLayer {
                                         alpha = (1f - playerContentExpansionFraction.value * 4f).coerceIn(0f, 1f)
                                     }
-                                    .liquidGlass(
-                                        backdrop,
-                                        cornerRadius = glassRadius,
-                                        refraction = 14.dp,
-                                        rimWidth = 18.dp,
-                                    )
-                                    .drawBehind { drawRect(brush = playerAreaBrush, alpha = 0.30f) }
-                                    .border(
-                                        0.8.dp,
-                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
-                                        androidx.compose.foundation.shape.RoundedCornerShape(glassRadius),
+                                    .drawPrismalGlass(
+                                        backdrop = glassLayer,
+                                        // One radius for all corners: the smaller of the card's two, so the glass covers the whole card
+                                        // (the card clip still rounds the top corners) and no colour shows past the bottom corners.
+                                        shape = {
+                                            PrismalRoundedRectangle(
+                                                minOf(overallSheetTopCornerRadiusProvider(), playerContentActualBottomRadiusProvider())
+                                            )
+                                        },
+                                        effects = {
+                                            applyPrismalGlassEffects(
+                                                density = density,
+                                                adaptiveLuminance = false,
+                                                luminance = 0.5f,
+                                                blurRadiusPx = glassBlurPx,
+                                                refractionHeightPx = glassRefractionHeightPx,
+                                                refractionAmountPx = glassRefractionAmountPx,
+                                                chromaticAberration = 0.4f,
+                                            )
+                                        },
+                                        specular = { PrismalSpecular(width = 1.2.dp, alpha = 0.9f) },
+                                        depthShadow = null,
+                                        onDrawSurface = {
+                                            drawRect(brush = playerAreaBrush, alpha = 0.35f)
+                                        }
                                     )
                             )
                         }

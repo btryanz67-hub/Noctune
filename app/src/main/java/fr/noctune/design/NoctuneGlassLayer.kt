@@ -1,7 +1,7 @@
 package fr.noctune.design
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import liquidglass.BackdropState
+import com.styropyr0.prismal.sources.PrismalGlassLayer
 
 /**
  * The recording of the main screen content that glass surfaces blur and refract.
@@ -9,4 +9,4 @@ import liquidglass.BackdropState
  * Provided once at the app root. `null` outside it, and glass surfaces then fall back to their
  * solid look.
  */
-val LocalNoctuneBackdrop = staticCompositionLocalOf<BackdropState?> { null }
+val LocalNoctuneGlassLayer = staticCompositionLocalOf<PrismalGlassLayer?> { null }

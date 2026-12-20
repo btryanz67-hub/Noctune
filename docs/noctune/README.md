@@ -23,4 +23,4 @@ The upstream project has a locally supplied Spotify native runtime requirement f
 
 ## Third-party
 
-- The liquid glass of the navigation bar and the mini player is the AGSL shader in `app/src/main/java/liquidglass/LiquidGlass.kt` (Android 13 and later, plain translucent panel below).
+- [PrismalAGSL](https://github.com/styropyr0/PrismalAGSL) (MIT) draws the liquid glass navigation bar.

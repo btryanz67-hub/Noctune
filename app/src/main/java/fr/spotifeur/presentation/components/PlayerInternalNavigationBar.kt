@@ -3,11 +3,26 @@ package fr.spotifeur.presentation.components
 import fr.spotifeur.presentation.navigation.navigateToTopLevelSafely
 
 import android.os.SystemClock
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import com.styropyr0.prismal.PrismalGlassSurface
+import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -118,8 +133,37 @@ private fun PlayerInternalNavigationItemsRow(
             .padding(start = 10.dp, end = 10.dp, bottom = innerRowPadding)
             .fillMaxWidth()
     }
+    BoxWithConstraints(modifier = rowModifier) {
+    // A glass bubble springs to the selected tab, like the liquid glass tab bar of the demo.
+    val glassLayer = fr.noctune.design.LocalNoctuneGlassLayer.current
+    val selectedIndex = navItems.indexOfFirst { it.screen.route == currentRoute }
+    val bubbleWidth = maxWidth / navItems.size.coerceAtLeast(1)
+    val bubbleX by animateDpAsState(
+        targetValue = bubbleWidth * selectedIndex.coerceAtLeast(0),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 380f),
+        label = "navBubbleX",
+    )
+    val bubbleAlpha by animateFloatAsState(if (selectedIndex >= 0) 1f else 0f, tween(200), label = "navBubbleAlpha")
+    if (glassLayer != null && bubbleAlpha > 0.01f) {
+        val density = LocalDensity.current
+        val bubbleHeight = maxHeight - 12.dp
+        PrismalGlassSurface(
+            backdrop = glassLayer,
+            modifier = Modifier
+                .offset(x = bubbleX, y = 6.dp)
+                .width(bubbleWidth)
+                .height(bubbleHeight)
+                .graphicsLayer { alpha = bubbleAlpha },
+            shape = { PrismalRoundedRectangle(bubbleHeight / 2) },
+            blurRadius = 1.dp,
+            surfaceColor = Color.White.copy(alpha = 0.14f),
+            refractionHeightPx = with(density) { 14.dp.toPx() },
+            refractionAmountPx = with(density) { 26.dp.toPx() },
+            chromaticAberration = 0.5f,
+        ) {}
+    }
     Row(
-        modifier = rowModifier,
+        modifier = Modifier.fillMaxSize(),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -217,9 +261,10 @@ private fun PlayerInternalNavigationItemsRow(
                 unselectedIconColor = unselectedColor,
                 selectedTextColor = selectedColor,
                 unselectedTextColor = unselectedColor,
-                indicatorColor = indicatorColorFromTheme
+                indicatorColor = Color.Transparent
             )
         }
+    }
     }
 }
 

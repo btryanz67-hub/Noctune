@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +30,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import com.styropyr0.prismal.PrismalGlassSurface
+import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import com.styropyr0.prismal.sources.prismalGlassLayer
+import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -64,9 +67,6 @@ import fr.spotifeur.presentation.components.DismissUndoBar
 import fr.spotifeur.presentation.components.MiniPlayerBottomSpacer
 import fr.spotifeur.presentation.components.MiniPlayerHeight
 import fr.spotifeur.presentation.components.PlayerInternalNavigationBar
-import liquidglass.backdropSource
-import liquidglass.liquidGlass
-import liquidglass.rememberBackdropState
 import fr.spotifeur.presentation.components.UnifiedPlayerSheetV2
 import fr.spotifeur.presentation.components.calculatePlayerSheetCollapsedTargetY
 import fr.spotifeur.presentation.components.resolveNavBarOccupiedHeight
@@ -185,9 +185,9 @@ fun SpotifeurMain(model: SpotifeurModel) {
     LaunchedEffect(hapticsEnabled, rootView) { rootView.rootView?.isHapticFeedbackEnabled = hapticsEnabled }
     val scopedHaptics = remember(platformHaptics, hapticsEnabled) { if (hapticsEnabled) platformHaptics else NoOpHapticFeedback }
     // The main content is recorded here; the navigation bar draws liquid glass over it.
-    val backdrop = rememberBackdropState()
+    val glassLayer = rememberPrismalGlassLayer()
     CompositionLocalProvider(
-        fr.noctune.design.LocalNoctuneBackdrop provides backdrop,
+        fr.noctune.design.LocalNoctuneGlassLayer provides glassLayer,
         LocalAppHapticsConfig provides remember(hapticsEnabled) { AppHapticsConfig(enabled = hapticsEnabled) },
         LocalHapticFeedback provides scopedHaptics,
     ) {
@@ -279,21 +279,16 @@ fun SpotifeurMain(model: SpotifeurModel) {
                         if (disableBlurAllOver) {
                             navBarContent()
                         } else {
-                            // Liquid glass: refracts and blurs the screen behind the bar (see liquidglass/LiquidGlass.kt).
-                            Box(
-                                Modifier
-                                    .fillMaxSize()
-                                    .liquidGlass(
-                                        backdrop,
-                                        cornerRadius = animatedNavBarCornerRadius.value,
-                                        refraction = 16.dp,
-                                        rimWidth = 22.dp,
-                                    )
-                                    .border(
-                                        0.8.dp,
-                                        androidx.compose.ui.graphics.Color.White.copy(alpha = 0.30f),
-                                        RoundedCornerShape(animatedNavBarCornerRadius.value),
-                                    )
+                            // Liquid glass: blurs and refracts the screen behind the bar. A light tint keeps icons readable.
+                            PrismalGlassSurface(
+                                backdrop = glassLayer,
+                                modifier = Modifier.fillMaxSize(),
+                                shape = { PrismalRoundedRectangle(if (navBarStyle == NavBarStyle.DEFAULT) navBarHeight / 2 else animatedNavBarCornerRadius.value) },
+                                blurRadius = 5.dp,
+                                surfaceColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f),
+                                refractionHeightPx = with(density) { 22.dp.toPx() },
+                                refractionAmountPx = with(density) { 40.dp.toPx() },
+                                chromaticAberration = 0.5f,
                             ) { navBarContent() }
                         }
                     }
@@ -339,7 +334,7 @@ fun SpotifeurMain(model: SpotifeurModel) {
                             }
                         }
                     }
-                    .backdropSource(backdrop)
+                    .prismalGlassLayer(glassLayer)
             ) {
                 AppNavigation(
                     model = model,
