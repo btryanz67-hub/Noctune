@@ -61,6 +61,29 @@ class LyricsRepository(context: Context) {
         return try { source.fetch(song.id)?.also { store(song.id, it.toStoredText()) } } catch (_: SpotifyFailure) { null }
     }
 
+    /**
+     * Better Lyrics API exposes independent TTML and KuGou endpoints.
+     * TTML is converted to enhanced LRC so the existing karaoke renderer can consume it.
+     */
+    suspend fun fromBetterLyrics(song: Song): Lyrics? = fetchBetterLyrics(song, "ttml")
+
+    suspend fun fromKugou(song: Song): Lyrics? = fetchBetterLyrics(song, "kugou")
+
+    private suspend fun fetchBetterLyrics(song: Song, provider: String): Lyrics? = runCatching {
+        val url = "https://api.betterlyrics.org/$provider/getLyrics".toHttpUrl().newBuilder()
+            .addQueryParameter("song", song.title)
+            .addQueryParameter("artist", song.artist)
+            .addQueryParameter("album", song.album)
+            .addQueryParameter("duration", ((song.duration / 1000).coerceAtLeast(0)).toString())
+            .build().toString()
+        val json = JSONObject(get(url))
+        val raw = json.optString("lyrics").takeIf(String::isNotBlank)
+            ?: json.optString("ttml").takeIf(String::isNotBlank)
+            ?: return@runCatching null
+        val lrc = if (provider == "ttml") fr.spotifeur.utils.TtmlLyricsParser.parseToEnhancedLrc(raw) else raw
+        lrc?.let(LyricsUtils::parseLyrics)?.takeIf(::hasContent)?.also { store(song.id, lrc) }
+    }.getOrNull()
+
     /** The exact LRCLIB lookup first, then its text search, keeping results close in duration. */
     suspend fun fromLrcLib(song: Song): Lyrics? {
         val seconds = (song.duration / 1000).toInt()
@@ -88,7 +111,7 @@ class LyricsRepository(context: Context) {
     }
 
     private suspend fun get(url: String): String = withContext(Dispatchers.IO) {
-        client.newCall(Request.Builder().url(url).header("User-Agent", "Spotifeur").build()).execute().use { response ->
+        client.newCall(Request.Builder().url(url).header("User-Agent", "Noctune/0.1 (https://github.com/btryanz67-hub/Noctune)").build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             response.body?.string() ?: throw IOException("empty")
         }
