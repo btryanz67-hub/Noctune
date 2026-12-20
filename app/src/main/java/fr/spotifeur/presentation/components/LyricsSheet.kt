@@ -1670,7 +1670,7 @@ fun LyricLineRow(
                         val wordIndex = cluster.startIndex + clusterOffset
                         key("${line.time}_${word.time}_${word.word}_$wordIndex") {
                             val wordStartMs = word.time.toLong()
-                            val wordEndMs = sanitizedWords.getOrNull(wordIndex + 1)?.time?.toLong()
+                            val wordEndMs = sanitizedWords?.getOrNull(wordIndex + 1)?.time?.toLong()
                                 ?.let { normalizeWordEndTime(wordStartMs, it, lineEndTime) }
                                 ?: normalizeWordEndTime(wordStartMs, lineEndTime, lineEndTime)
                             val characterProgress = if (!isCurrentLine || position < wordStartMs) {
