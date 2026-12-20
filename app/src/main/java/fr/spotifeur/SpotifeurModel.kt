@@ -56,6 +56,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -211,11 +215,62 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private val mutableYouTubeHome = MutableStateFlow<List<Music>>(emptyList())
     /** YouTube Music's own recommendations, read without an account, for the Home screen. */
     val youTubeHome = mutableYouTubeHome.asStateFlow()
+    // Indonesian songs of the Home screen: the chosen genre's list, each genre fetched once.
+    private val mutableIndonesiaGenre = MutableStateFlow(fr.noctune.design.IndonesiaGenre.POPULAR)
+    val indonesiaGenre = mutableIndonesiaGenre.asStateFlow()
+    private val mutableIndonesia = MutableStateFlow<Map<fr.noctune.design.IndonesiaGenre, List<Music>>>(emptyMap())
+    val indonesiaSongs: StateFlow<List<Music>> = combine(mutableIndonesiaGenre, mutableIndonesia) { genre, lists -> lists[genre].orEmpty() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private var indonesiaJob: Job? = null
+    fun selectIndonesiaGenre(genre: fr.noctune.design.IndonesiaGenre) {
+        mutableIndonesiaGenre.value = genre
+        loadIndonesia()
+    }
+    private fun loadIndonesia() {
+        val genre = mutableIndonesiaGenre.value
+        if (!online.value || mutableIndonesia.value[genre]?.isNotEmpty() == true) return
+        indonesiaJob?.cancel()
+        indonesiaJob = viewModelScope.launch {
+            val songs = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (genre == fr.noctune.design.IndonesiaGenre.POPULAR) fr.spotifeur.data.youtube.YouTubeMusic.charts("ID", genre.query)
+                    else fr.spotifeur.data.youtube.YouTubeMusic.searchSongs(genre.query)
+                }.getOrDefault(emptyList())
+            }
+            if (songs.isNotEmpty()) mutableIndonesia.update { it + (genre to songs) }
+        }
+    }
+
+    /**
+     * What plays after a song started from a loose list (search results, a feed): the radio of that song, not
+     * the list it was in. Spotify tracks use Spotify's radio when signed in, YouTube Music tracks its own.
+     */
+    fun autoRadio(seed: Music) {
+        if (seed.kind != MusicKind.Track) return
+        if (!seed.id.startsWith(fr.spotifeur.data.youtube.YTM_TRACK_PREFIX)) {
+            if (radio != null && seed.source == fr.spotifeur.data.MusicSource.Spotify) loadRadio(seed) {}
+            return
+        }
+        radioJob?.cancel()
+        radioJob = viewModelScope.launch {
+            val tracks = withContext(Dispatchers.IO) {
+                runCatching { fr.spotifeur.data.youtube.YouTubeMusic.radio(seed.id.removePrefix(fr.spotifeur.data.youtube.YTM_TRACK_PREFIX)) }.getOrDefault(emptyList())
+            }
+            if (tracks.size < 3) return@launch
+            // The player may still be loading the seed: wait a little for it to be the current track.
+            repeat(8) {
+                if (player.state.value.track?.id == seed.id) { player.continueWithRadio(seed.id, tracks); return@launch }
+                delay(500)
+            }
+        }
+    }
+
     private val mutableTrending = MutableStateFlow<List<Music>>(emptyList())
     /** The songs trending on YouTube Music, for the Home screen. */
     val trending = mutableTrending.asStateFlow()
     private var trendingJob: Job? = null
     private fun refreshTrending() {
+        loadIndonesia()
         if (!online.value || trendingJob?.isActive == true) return
         trendingJob = viewModelScope.launch {
             val tracks = withContext(Dispatchers.IO) {
@@ -1100,6 +1155,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
             var spotifyItems: List<Music>? = null
             var youTubeMixed: List<Music>? = null
             var youTubeSongs: List<Music>? = null
+            var youTubeMore: List<Music>? = null
             val device = if (choice == SearchSource.All) matchingDeviceFiles(query) else emptyList()
             val failures = ArrayList<Throwable>()
             var pending = (if (spotify != null) 1 else 0) + (if (withYouTube) 2 else 0)
@@ -1109,6 +1165,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
                     else fr.spotifeur.data.SearchRanking.merge(query, listOfNotNull(
                         spotifyItems?.let { fr.spotifeur.data.SearchRanking.Source(it, 1.0) },
                         fr.spotifeur.data.SearchRanking.Source(youTube, if (spotify != null) 0.97 else 1.0),
+                        youTubeMore?.let { fr.spotifeur.data.SearchRanking.Source(it, if (spotify != null) 0.9 else 0.93) },
                         fr.spotifeur.data.SearchRanking.Source(device, 1.02, deduplicated = false),
                     ))
                 val finished = pending == 0
@@ -1130,7 +1187,16 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
                 mutableDiscovery.update { it.copy(nextPage = page.nextToken) }
             }
             if (withYouTube) {
-                source("youtube-mixed", { withContext(Dispatchers.IO) { fr.spotifeur.data.youtube.YouTubePages.searchAll(query) } }) { youTubeMixed = it }
+                source("youtube-mixed", { withContext(Dispatchers.IO) {
+                    val mixed = fr.spotifeur.data.youtube.YouTubePages.searchAll(query)
+                    // The artist the search points at (an artist result, else the first song's artist): more of
+                    // their songs, so a title that many tracks share does not fill the list.
+                    val artist = mixed.firstOrNull { it.kind == MusicKind.Artist }?.title
+                        ?: mixed.firstOrNull { it.kind == MusicKind.Track }?.subtitle?.split(',', '&')?.firstOrNull()?.trim()
+                    val more = if (artist.isNullOrBlank()) emptyList()
+                        else runCatching { fr.spotifeur.data.youtube.YouTubeMusic.searchSongs(artist).take(10) }.getOrDefault(emptyList())
+                    mixed to more
+                } }) { youTubeMixed = it.first; youTubeMore = it.second }
                 source("youtube-songs", { withContext(Dispatchers.IO) { fr.spotifeur.data.youtube.YouTubeMusic.searchSongsPage(query) } }) { page ->
                     youTubeSongs = page.tracks
                     mutableDiscovery.update { it.copy(youTubeNext = page.next) }

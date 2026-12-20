@@ -62,6 +62,48 @@ fun NoctuneGreeting(modifier: Modifier = Modifier) {
     )
 }
 
+/** Genres of the Indonesian songs shelf. [query] is the YouTube Music search (the charts for [POPULAR]). */
+enum class IndonesiaGenre(val labelRes: Int, val query: String) {
+    POPULAR(R.string.genre_popular, "lagu indonesia populer terbaru"),
+    POP(R.string.genre_pop, "lagu pop indonesia terbaik"),
+    INDIE(R.string.genre_indie, "lagu indie indonesia"),
+    ROCK(R.string.genre_rock, "lagu rock indonesia"),
+    HIPHOP(R.string.genre_hiphop, "hip hop rap indonesia"),
+    RNB(R.string.genre_rnb, "r&b indonesia"),
+    DANGDUT(R.string.genre_dangdut, "lagu dangdut populer"),
+    JAZZ(R.string.genre_jazz, "jazz indonesia"),
+    RELIGIOUS(R.string.genre_religious, "lagu religi islami populer"),
+}
+
+/** A row of genre pills: the chosen one is filled, tapping another switches the list below it. */
+@Composable
+fun NoctuneGenreChips(selected: IndonesiaGenre, onPick: (IndonesiaGenre) -> Unit, modifier: Modifier = Modifier) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(IndonesiaGenre.entries, key = { it.name }) { genre ->
+            val chosen = genre == selected
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onPick(genre) }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(genre.labelRes),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
 /** A row of mood pills. */
 @Composable
 fun NoctuneMoodChips(onPick: (NoctuneMood) -> Unit, modifier: Modifier = Modifier) {

@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import fr.noctune.design.NoctuneGreeting
+import fr.noctune.design.NoctuneGenreChips
 import fr.noctune.design.NoctuneMood
 import fr.noctune.design.NoctuneMoodChips
 import fr.noctune.design.NoctuneStreakCard
@@ -128,6 +129,8 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val youTubePlaylists by model.youTubePlaylists.collectAsStateWithLifecycle()
     val youTubeHome by model.youTubeHome.collectAsStateWithLifecycle()
     val trending by model.trending.collectAsStateWithLifecycle()
+    val indonesia by model.indonesiaSongs.collectAsStateWithLifecycle()
+    val indonesiaGenre by model.indonesiaGenre.collectAsStateWithLifecycle()
     val localBadge = stringResource(R.string.badge_local)
     val playlistsTitle = stringResource(R.string.home_playlists)
     val albumsTitle = stringResource(R.string.home_albums)
@@ -138,6 +141,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
         HomeShelf.PINS to stringResource(R.string.home_pins),
         HomeShelf.YOUTUBE_HOME to stringResource(R.string.home_youtube_home),
         HomeShelf.TRENDING to stringResource(R.string.home_trending),
+        HomeShelf.INDONESIA to stringResource(R.string.home_indonesia),
         HomeShelf.RECENT to stringResource(R.string.home_recent),
         HomeShelf.MULTI_SERVICE to stringResource(R.string.home_multi_service),
         HomeShelf.SPOTIFY_PLAYLISTS to stringResource(R.string.home_spotify_playlists),
@@ -163,7 +167,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                 withContext(Dispatchers.IO) { fr.spotifeur.data.youtube.YouTubeMusic.searchSongs(mood.query) }
             }.getOrDefault(emptyList())
             val first = tracks.firstOrNull()
-            if (first != null) ui.playSongs(tracks.map { it.toSong() }, first.toSong(), moodLabels.getValue(mood))
+            if (first != null) ui.playSongs(tracks.map { it.toSong() }, first.toSong(), moodLabels.getValue(mood), autoRadio = true)
         }
     }
     val listState = rememberLazyListState()
@@ -213,7 +217,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                             title = quickPicksTitle,
                             picks = quickPicks,
                             ui = ui,
-                            onClick = { ui.playSongs(quickPicks.map { it.toSong() }, it.toSong(), quickPicksTitle) },
+                            onClick = { ui.playSongs(quickPicks.map { it.toSong() }, it.toSong(), quickPicksTitle, autoRadio = true) },
                             onLongPress = showOptions,
                         )
                     }
@@ -257,6 +261,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                             HomeShelf.PINS -> pins to null
                             HomeShelf.YOUTUBE_HOME -> youTubeHome to null
                             HomeShelf.TRENDING -> trending to null
+                            HomeShelf.INDONESIA -> indonesia to null
                             HomeShelf.RECENT -> recent to null
                             HomeShelf.DOWNLOADS -> downloads.values.filter { it.isComplete }.map { it.collection.item } to openTab(fr.spotifeur.data.model.LibraryTabId.DOWNLOADS)
                             HomeShelf.LIKED -> emptyList<Music>() to null
@@ -291,10 +296,15 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                             else -> homeShelf(config.shelf.key, title.takeIf { config.showTitle }, items.take(config.count), config.style, ui,
                                 onClick = { item ->
                                     val tracks = items.filter { it.kind == MusicKind.Track }
-                                    if (item.kind == MusicKind.Track && tracks.size > 1) ui.playSongs(tracks.map { it.toSong() }, item.toSong(), title)
+                                    // Feeds are loose lists: what plays next is the radio of the song, not the rest of the list.
+                                    val radio = config.shelf in setOf(HomeShelf.YOUTUBE_HOME, HomeShelf.TRENDING, HomeShelf.INDONESIA, HomeShelf.RECENT)
+                                    if (item.kind == MusicKind.Track && tracks.size > 1) ui.playSongs(tracks.map { it.toSong() }, item.toSong(), title, autoRadio = radio)
                                     else if (item.kind == MusicKind.Track) ui.playItem(item) else open(item)
                                 },
-                                onLongPress = showOptions, openAll = openAll)
+                                onLongPress = showOptions, openAll = openAll,
+                                header = if (config.shelf == HomeShelf.INDONESIA) {
+                                    { NoctuneGenreChips(indonesiaGenre, model::selectIndonesiaGenre) }
+                                } else null)
                         }
                     }
                 }
@@ -336,11 +346,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeShelf(
     onClick: (Music) -> Unit,
     onLongPress: (Music) -> Unit,
     openAll: (() -> Unit)?,
+    header: (@Composable () -> Unit)? = null,
 ) {
-    if (items.isEmpty()) return
+    if (items.isEmpty() && header == null) return
     item(key = key, contentType = "shelf_${style.key}") {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (title != null) SectionHeader(title, openAll)
+            header?.invoke()
             ShelfItems(items, style, ui, onClick, onLongPress) { item, modifier ->
                 PinnedPill(item, ui, modifier, { onClick(item) }, { onLongPress(item) })
             }

@@ -137,14 +137,37 @@ object YouTubeMusic {
      * What is trending now: the songs of YouTube Music's charts (worldwide, no account needed). Falls back to a
      * search when the charts page has too few songs.
      */
-    fun trending(limit: Int = 30): List<Music> {
-        val charts = runCatching {
+    fun trending(limit: Int = 30): List<Music> = charts("ZZ", "trending songs this week", limit)
+
+    /** The charts of a country ("ZZ" is worldwide, "ID" Indonesia), or the songs of [fallbackQuery] when they are thin. */
+    fun charts(country: String, fallbackQuery: String, limit: Int = 30): List<Music> {
+        val page = runCatching {
             musicRequest("browse", JSONObject().put("browseId", "FEmusic_charts")
-                .put("formData", JSONObject().put("selectedValues", org.json.JSONArray().put("ZZ"))))
+                .put("formData", JSONObject().put("selectedValues", org.json.JSONArray().put(country))))
         }.getOrNull()
-        val tracks = charts?.let { (parseTrackRows(it) + parseTwoRowTracks(it)).distinctBy(Music::id) }.orEmpty()
+        val tracks = page?.let { (parseTrackRows(it) + parseTwoRowTracks(it)).distinctBy(Music::id) }.orEmpty()
         if (tracks.size >= HOME_MINIMUM) return tracks.take(limit)
-        return (tracks + runCatching { searchSongs("trending songs this week") }.getOrDefault(emptyList())).distinctBy(Music::id).take(limit)
+        return (tracks + runCatching { searchSongs(fallbackQuery) }.getOrDefault(emptyList())).distinctBy(Music::id).take(limit)
+    }
+
+    /**
+     * The songs that go with [videoId], as YouTube Music's radio of it: what plays after it when a song is
+     * played on its own. The seed itself comes first in the answer and is left out here.
+     */
+    fun radio(videoId: String, limit: Int = 40): List<Music> {
+        val response = musicRequest("next", JSONObject().put("videoId", videoId).put("playlistId", "RDAMVM$videoId").put("isAudioOnly", true))
+        var panel: JSONObject? = null
+        walkJson(response) { node -> if (panel == null) node.optJSONObject("playlistPanelRenderer")?.let { panel = it } }
+        val contents = panel?.optJSONArray("contents") ?: return emptyList()
+        val tracks = ArrayList<Music>()
+        for (index in 0 until contents.length()) {
+            val entry = contents.optJSONObject(index) ?: continue
+            val renderer = entry.optJSONObject("playlistPanelVideoRenderer")
+                ?: entry.optJSONObject("playlistPanelVideoWrapperRenderer")?.optJSONObject("primaryRenderer")?.optJSONObject("playlistPanelVideoRenderer")
+                ?: continue
+            parsePanelTrack(renderer)?.let(tracks::add)
+        }
+        return tracks.filter { it.id != YTM_TRACK_PREFIX + videoId }.distinctBy(Music::id).take(limit)
     }
 
     /** A catalogue request for the album, artist and track pages. */
@@ -400,6 +423,22 @@ internal fun walkJson(node: Any?, visit: (JSONObject) -> Unit) {
 }
 
 /** Every track row of a search, browse or continuation response, in order. */
+/** A track of a "next" panel (radio, queue). */
+internal fun parsePanelTrack(renderer: JSONObject): Music? {
+    val videoId = renderer.optString("videoId").takeIf(String::isNotBlank) ?: return null
+    val title = renderer.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")?.takeIf(String::isNotBlank) ?: return null
+    val runs = renderer.optJSONObject("longBylineText")?.optJSONArray("runs")
+    val parts = (0 until (runs?.length() ?: 0)).mapNotNull { runs?.optJSONObject(it)?.optString("text") }.filter { it.isNotBlank() && it != " • " }
+    val duration = renderer.optJSONObject("lengthText")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")?.takeIf { DURATION.matches(it) }
+    val thumbnails = renderer.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+    val image = thumbnails?.optJSONObject(thumbnails.length() - 1)?.optString("url")?.takeIf(String::isNotBlank)
+    return Music(
+        id = YTM_TRACK_PREFIX + videoId, title = title, subtitle = parts.firstOrNull().orEmpty(), kind = MusicKind.Track,
+        imageUrl = largestYouTubeImage(image, videoId), durationMs = duration?.let(::durationMs) ?: 0,
+        album = parts.getOrNull(1).orEmpty(),
+    )
+}
+
 internal fun parseTrackRows(response: JSONObject): List<Music> {
     val rows = ArrayList<Music>()
     walkJson(response) { node -> node.optJSONObject("musicResponsiveListItemRenderer")?.let { parseTrackRow(it) }?.let(rows::add) }

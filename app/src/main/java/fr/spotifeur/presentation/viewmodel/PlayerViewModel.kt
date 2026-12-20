@@ -348,10 +348,16 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         if (item != null) addToLocalPlaylist(playlist.id, item)
     }
 
-    fun playSongs(songsToPlay: List<Song>, startSong: Song, queueName: String = "") {
+    /**
+     * Plays [songsToPlay] from [startSong]. With [autoRadio], used for loose lists (search results, feeds), the
+     * songs after it are the radio of [startSong] instead of the rest of the list; albums, playlists and the
+     * like keep their own order.
+     */
+    fun playSongs(songsToPlay: List<Song>, startSong: Song, queueName: String = "", autoRadio: Boolean = false) {
         val index = songsToPlay.indexOfFirst { it.id == startSong.id }.coerceAtLeast(0)
         mutableQueueName.value = queueName
         model.play(songsToPlay.map(Song::toMusic), index)
+        if (autoRadio) model.autoRadio(startSong.toMusic())
     }
 
     fun playSongsShuffled(songsToPlay: List<Song>, queueName: String = "") {

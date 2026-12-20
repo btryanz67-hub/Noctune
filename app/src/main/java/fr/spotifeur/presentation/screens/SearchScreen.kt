@@ -137,7 +137,7 @@ fun SearchScreen(
     }
     val playFromHistory: (Music) -> Unit = { item ->
         selectedHistoryKey = historyKey(item)
-        if (item.kind == MusicKind.Track) item.toSong(item.id in saved).let { song -> ui.playSongs(listOf(song), song, item.title) }
+        if (item.kind == MusicKind.Track) item.toSong(item.id in saved).let { song -> ui.playSongs(listOf(song), song, item.title, autoRadio = true) }
         else navController.openMusic(ui, item)
     }
     var optionsFor by remember { mutableStateOf<Music?>(null) }
@@ -334,7 +334,7 @@ fun SearchScreen(
                                                 onLongPress = { selected = song },
                                                 onClick = {
                                                     rememberResult(item)
-                                                    ui.playSongs(songs, song, searchQuery)
+                                                    ui.playSongs(songs, song, searchQuery, autoRadio = true)
                                                 },
                                                 showSourceBadge = true,
                                             )

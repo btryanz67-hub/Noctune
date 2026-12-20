@@ -26,14 +26,25 @@ object SearchRanking {
             if (current == null || entry.order < current.order || (entry.order == current.order && entry.score > current.score)) chosen[key] = entry
         }
         val kept = scored.filter { !it.deduplicated } + chosen.values.map { it.copy(score = best.getValue(identity(it.item))) }
-        return kept.sortedWith(compareByDescending<Scored> { it.score }.thenBy { it.order })
+        val ranked = kept.sortedWith(compareByDescending<Scored> { it.score }.thenBy { it.order })
+        // Several tracks with the very same title (covers, re-uploads, other artists) must not fill the list:
+        // each repeat of a title ranks lower, so the artist's other songs and other kinds of results show up.
+        val seen = HashMap<String, Int>()
+        return ranked.map { entry ->
+            if (entry.item.kind != MusicKind.Track) return@map entry
+            val repeats = seen.merge(titleKey(entry.item), 1, Int::plus)!! - 1
+            if (repeats == 0) entry else entry.copy(score = entry.score * Math.pow(REPEAT_PENALTY, repeats.toDouble()))
+        }.sortedWith(compareByDescending<Scored> { it.score }.thenBy { it.order })
             .map { it.item }
             .distinctBy(Music::id)
     }
 
+    private const val REPEAT_PENALTY = 0.8
+    private fun titleKey(item: Music) = item.title.foldForSearch().replace(Regex("\\s*[(\\[].*$"), "").trim()
+
     private data class Scored(val item: Music, val score: Double, val order: Int, val deduplicated: Boolean)
 
-    internal fun score(query: String, item: Music, index: Int): Double = relevance(query, item) * 0.65 + 0.35 / (1 + index * 0.15)
+    internal fun score(query: String, item: Music, index: Int): Double = relevance(query, item) * 0.5 + 0.5 / (1 + index * 0.15)
 
     /** 1 for the exact name, then a start, every word in the name, every word in name and artists, some words. */
     internal fun relevance(query: String, item: Music): Double {
