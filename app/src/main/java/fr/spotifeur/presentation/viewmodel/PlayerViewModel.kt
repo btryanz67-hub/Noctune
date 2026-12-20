@@ -643,7 +643,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     private suspend fun fetchFromConfiguredProvider(song: Song): Lyrics? =
         when (settings.value.lyricsProvider) {
             AppSettings.LYRICS_PROVIDER_SPOTIFY -> lyricsRepository.fromSpotify(song, model.lyricsSource())
-            AppSettings.LYRICS_PROVIDER_LRCLIB -> if (settings.value.lyricsFallback) lyricsRepository.fromLrcLib(song) else null
+            AppSettings.LYRICS_PROVIDER_LRCLIB -> lyricsRepository.fromLrcLib(song)
             else -> lyricsRepository.fromSpotify(song, model.lyricsSource())
                 ?: if (settings.value.lyricsFallback) lyricsRepository.fromLrcLib(song) else null
         }
@@ -657,7 +657,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         lyricsJob?.cancel()
         mutableLyrics.value = LyricsState(song.id, loading = true, offset = offset)
         lyricsJob = scope.launch {
-            val lyrics = lyricsRepository.cached(song.id) ?: fetchFromConfiguredProvider(song)
+            val lyrics = if (settings.value.lyricsProvider == AppSettings.LYRICS_PROVIDER_AUTO) lyricsRepository.cached(song.id) ?: fetchFromConfiguredProvider(song) else fetchFromConfiguredProvider(song)
             mutableLyrics.value = LyricsState(song.id, lyrics = lyrics, offset = offset)
         }
     }
