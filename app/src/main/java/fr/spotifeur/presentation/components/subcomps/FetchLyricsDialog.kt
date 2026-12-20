@@ -109,8 +109,6 @@ fun FetchLyricsDialog(
                     is LyricsSearchUiState.NotFound -> {
                         NotFoundContent(
                             message = uiState.message,
-                            initialTitle = currentSong?.title.orEmpty(),
-                            initialArtist = currentSong?.displayArtist,
                             onCancel = onDismiss
                         )
                     }
