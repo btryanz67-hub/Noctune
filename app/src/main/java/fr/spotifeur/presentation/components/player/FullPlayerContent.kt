@@ -795,6 +795,7 @@ fun FullPlayerContent(
             onSaveLyricsToFile = { lyricSong, lyrics, preferSynced -> saveLyricsLauncherContent = LyricsUtils.toLrcString(lyrics, preferSynced); saveLyricsLauncher.launch(lyricSong.title + ".lrc") },
             onTranslateViaAi = {},
             lyricsSources = lyricsSources,
+            bigLyrics = appSettings.bigLyrics,
             onSelectLyricsSource = { playerViewModel.selectLyricsSource(it) },
             onSeekTo = { playerViewModel.seekTo(it) },
             onPlayPause = { playerViewModel.playPause() },

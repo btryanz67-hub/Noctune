@@ -65,6 +65,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -248,6 +249,7 @@ fun LyricsSheet(
     onTranslateViaAi: () -> Unit,
     lyricsSources: fr.spotifeur.presentation.viewmodel.LyricsSourcesState = fr.spotifeur.presentation.viewmodel.LyricsSourcesState(),
     onSelectLyricsSource: (String?) -> Unit = {},
+    bigLyrics: Boolean = true,
     // BottomToggleRow Params
     isShuffleEnabled: Boolean,
     repeatMode: Int,
@@ -507,9 +509,16 @@ fun LyricsSheet(
         label = "fontScale"
     )
     
-    val scaledTextStyle = lyricsTextStyle.copy(
-        fontSize = lyricsTextStyle.fontSize * fontScale,
-        lineHeight = lyricsTextStyle.lineHeight * fontScale
+    // Big lyrics: large bold text; the immersive zoom comes on top of it.
+    val baseLyricsStyle = if (bigLyrics) lyricsTextStyle.copy(
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp
+    ) else lyricsTextStyle
+    val scaledTextStyle = baseLyricsStyle.copy(
+        fontSize = baseLyricsStyle.fontSize * fontScale,
+        lineHeight = baseLyricsStyle.lineHeight * fontScale
     )
 
     fun resetImmersiveTimer() {
@@ -842,7 +851,7 @@ fun LyricsSheet(
                                 ) { _, line ->
                                     PlainLyricsLine(
                                         line = line,
-                                        style = lyricsTextStyle,
+                                        style = baseLyricsStyle,
                                         lyricsAlignment = lyricsAlignment,
                                         showTranslation = if (hasTranslatedLyrics) showLyricsTranslation else true,
                                         showRomanization = if (hasRomanizedLyrics) showLyricsRomanization else true,
@@ -1444,6 +1453,15 @@ fun LyricLineRow(
     val lineEndTime = remember(line, nextTime) {
         resolveLineEndTimeMs(line, nextTime)
     }
+    // A word ends where the next one starts; the last word of the line ends with the line, at most 1.5 s in.
+    val wordEndTimes = remember(sanitizedWords, lineEndTime) {
+        sanitizedWords?.let { words ->
+            words.mapIndexed { index, word ->
+                words.getOrNull(index + 1)?.time?.toLong()
+                    ?: minOf(lineEndTime, word.time.toLong() + 1500L)
+            }
+        }
+    }
     val isCurrentLine by remember(position, line.time, lineEndTime) {
         derivedStateOf { position in line.time.toLong()..<lineEndTime }
     }
@@ -1646,6 +1664,9 @@ fun LyricLineRow(
                         key("${line.time}_${word.time}_${word.word}_$wordIndex") {
                             LyricWordSpan(
                                 word = word,
+                                endTimeMs = wordEndTimes?.getOrNull(wordIndex) ?: (word.time + 300L),
+                                isPast = isCurrentLine && wordIndex < highlightedWordIndex,
+                                position = if (isCurrentLine && wordIndex == highlightedWordIndex) position else 0L,
                                 isHighlighted = isCurrentLine && wordIndex == highlightedWordIndex,
                                 useAnimatedLyrics = useAnimatedLyrics,
                                 style = style,
@@ -1680,10 +1701,18 @@ fun LyricLineRow(
     }
 }
 
+/**
+ * One timed word. The sung part is lit letter by letter: the bright text is revealed from left to right with a
+ * soft edge while the word is sung ([position] is only given for the word being sung). Words already sung stay
+ * bright, the ones to come stay dim. The progress is read when drawing, so no frame recomposes the line.
+ */
 @Composable
 fun LyricWordSpan(
     word: SyncedWord,
+    endTimeMs: Long,
     isHighlighted: Boolean,
+    isPast: Boolean,
+    position: Long,
     useAnimatedLyrics: Boolean = false,
     style: TextStyle,
     highlightedColor: Color,
@@ -1695,36 +1724,48 @@ fun LyricWordSpan(
         dampingRatio = Spring.DampingRatioMediumBouncy
     ) else tween(durationMillis = 200)
 
-    val color by animateColorAsState(
-        targetValue = if (isHighlighted) highlightedColor else unhighlightedColor,
-        animationSpec = if (useAnimatedLyrics) spring(
-            stiffness = Spring.StiffnessVeryLow,
-            dampingRatio = Spring.DampingRatioMediumBouncy
-        ) else tween(durationMillis = 200),
-        label = "wordColor"
-    )
-
-    // Scale: pop up to 1.10 on highlight, settle back to 1f. Only active when
-    // animated lyrics is on — layout is untouched because it's applied in graphicsLayer.
+    // Scale: pop up on the word being sung (animated lyrics only); applied at draw time, no layout impact.
     val scale by animateFloatAsState(
         targetValue = if (useAnimatedLyrics && isHighlighted) 1.10f else 1f,
         animationSpec = wordAnimSpec,
         label = "wordScale"
     )
-
-    // Alpha: unhighlighted words dim slightly so the active word pops without
-    // needing a hard color contrast. Only active when animated lyrics is on.
     val alpha by animateFloatAsState(
-        targetValue = if (useAnimatedLyrics && !isHighlighted) 0.55f else 1f,
+        targetValue = if (useAnimatedLyrics && !isHighlighted && !isPast) 0.55f else 1f,
         animationSpec = wordAnimSpec,
         label = "wordAlpha"
     )
+
+    val progress = remember { mutableFloatStateOf(if (isPast) 1f else 0f) }
+    val positionState = rememberUpdatedState(position)
+    LaunchedEffect(isHighlighted, isPast, word.time, endTimeMs) {
+        when {
+            isPast -> progress.floatValue = 1f
+            !isHighlighted -> progress.floatValue = 0f
+            else -> {
+                val start = word.time.toLong()
+                val duration = (endTimeMs - start).coerceAtLeast(80L)
+                var seen = Long.MIN_VALUE
+                var seenAt = 0L
+                while (true) {
+                    withFrameNanos { now ->
+                        // The player position arrives in steps; between two steps it is extrapolated, but never for
+                        // more than 250 ms so the sweep stops soon after a pause.
+                        val sample = positionState.value
+                        if (sample != seen) { seen = sample; seenAt = now }
+                        val estimate = sample + minOf((now - seenAt) / 1_000_000L, 250L)
+                        progress.floatValue = ((estimate - start).toFloat() / duration).coerceIn(0f, 1f)
+                    }
+                }
+            }
+        }
+    }
 
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        // Invisible bold text to reserve layout space and prevent reflow
+        // Invisible text to reserve layout space and prevent reflow
         Text(
             text = word.word,
             style = style,
@@ -1734,14 +1775,50 @@ fun LyricWordSpan(
         Text(
             text = word.word,
             style = style,
-            color = color,
-            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Normal,
-            // Scale and alpha applied at draw phase — zero layout impact per frame.
+            color = unhighlightedColor,
+            fontWeight = FontWeight.Bold,
             modifier = Modifier.graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 this.alpha = alpha
             }
+        )
+        Text(
+            text = word.word,
+            style = style,
+            color = highlightedColor,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                    compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                }
+                .drawWithContent {
+                    val done = progress.floatValue
+                    if (done >= 1f) {
+                        drawContent()
+                    } else if (done > 0f) {
+                        drawContent()
+                        // Keep the part already sung, fade out over a soft edge; DstIn masks the bright text.
+                        val edge = 0.18f
+                        val head = done * (1f + edge)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colorStops = arrayOf(
+                                    0f to Color.Black,
+                                    (head - edge).coerceIn(0f, 1f) to Color.Black,
+                                    head.coerceIn(0f, 1f) to Color.Transparent,
+                                    1f to Color.Transparent,
+                                ),
+                                startX = 0f,
+                                endX = size.width
+                            ),
+                            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn
+                        )
+                    }
+                }
         )
     }
 }

@@ -35,4 +35,6 @@
     <string name="lyrics_source_none">Not found</string>
     <string name="settings_full_glass_title">Full liquid glass</string>
     <string name="settings_full_glass_subtitle">Real blur and refraction on the navigation bar, its lens and the mini player. Looks best but is heavier; keep it off if the app lags.</string>
+    <string name="settings_big_lyrics_title">Big lyrics</string>
+    <string name="settings_big_lyrics_subtitle">Large bold lyrics; word by word lyrics light up letter by letter as they are sung.</string>
 </resources>

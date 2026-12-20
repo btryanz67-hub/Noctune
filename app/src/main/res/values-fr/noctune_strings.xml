@@ -35,4 +35,6 @@
     <string name="lyrics_source_none">Introuvables</string>
     <string name="settings_full_glass_title">Liquid glass complet</string>
     <string name="settings_full_glass_subtitle">Vrai flou et vraie réfraction sur la barre de navigation, sa lentille et le mini lecteur. Plus beau mais plus lourd ; laissez désactivé si l’application saccade.</string>
+    <string name="settings_big_lyrics_title">Grandes paroles</string>
+    <string name="settings_big_lyrics_subtitle">Paroles grandes et en gras ; les paroles mot à mot s’illuminent lettre par lettre pendant le chant.</string>
 </resources>
