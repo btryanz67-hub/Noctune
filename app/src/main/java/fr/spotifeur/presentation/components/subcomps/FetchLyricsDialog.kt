@@ -92,6 +92,7 @@ fun FetchLyricsDialog(
                     LyricsSearchUiState.Idle -> {
                         IdleContent(
                             currentSong = currentSong,
+                            onSearch = { onConfirm(false) },
                             onImport = onImport,
                             onCancel = onDismiss
                         )
@@ -131,6 +132,7 @@ fun FetchLyricsDialog(
 @Composable
 private fun IdleContent(
     currentSong: Song?,
+    onSearch: () -> Unit,
     onImport: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -194,11 +196,21 @@ private fun IdleContent(
 
     Spacer(modifier = Modifier.height(16.dp))
 
-    // Botones de Acción (Vertical para mejor touch target)
+    // Search starts the configured provider chain (Automatic by default).
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
+        Button(
+            onClick = onSearch,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Search online")
+        }
+
         Button(
             onClick = onImport,
             modifier = Modifier.fillMaxWidth().height(52.dp),
