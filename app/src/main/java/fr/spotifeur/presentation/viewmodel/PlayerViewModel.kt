@@ -39,6 +39,9 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -276,6 +279,8 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         scope.launch {
             stablePlayerState.map { it.currentSong }.distinctUntilChanged { a, b -> a?.id == b?.id }.collect { song ->
                 mutableSlice.value = FullPlayerSlice()
+                // Prefetch lyrics as soon as the selected/current track changes, even while paused.
+                if (song != null) loadLyricsForCurrentSong()
                 val art = song?.albumArtUriString
                 if (art != null) launch {
                     val pair = colorProcessor.getOrGenerateColorScheme(art, AlbumArtPaletteStyle.fromStorageKey(settings.value.palette))
@@ -639,7 +644,42 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     val isImmersiveTemporarilyDisabled: StateFlow<Boolean> = mutableImmersiveDisabled.asStateFlow()
     private var lyricsJob: Job? = null
 
-    /** Loads the current track's lyrics: saved ones, then Spotify, then LRCLIB if the setting allows. */
+    /** Automatic mode queries every available lyrics source concurrently and ranks the returned matches. */
+    private suspend fun fetchFromConfiguredProvider(song: Song): Lyrics? {
+        val repository = lyricsRepository
+        return when (settings.value.lyricsProvider) {
+            AppSettings.LYRICS_PROVIDER_SPOTIFY -> runCatching { repository.fromSpotify(song, model.lyricsSource()) }.getOrNull()
+            AppSettings.LYRICS_PROVIDER_LRCLIB -> runCatching { repository.fromLrcLib(song) }.getOrNull()
+            AppSettings.LYRICS_PROVIDER_BETTERLYRICS -> repository.fromBetterLyrics(song)
+            AppSettings.LYRICS_PROVIDER_KUGOU -> repository.fromKugou(song)
+            AppSettings.LYRICS_PROVIDER_QQ -> repository.fromQQ(song)
+            AppSettings.LYRICS_PROVIDER_UNISON -> repository.fromUnison(song)
+            else -> fetchAllLyricsProviders(song)
+        }
+    }
+
+    /** Query every configured source concurrently, then prefer the richest valid synchronized result. */
+    private suspend fun fetchAllLyricsProviders(song: Song): Lyrics? = coroutineScope {
+        val repository = lyricsRepository
+        val candidates = listOf(
+            async { runCatching { repository.fromSpotify(song, model.lyricsSource()) }.getOrNull() },
+            async { runCatching { repository.fromBetterLyrics(song) }.getOrNull() },
+            async { runCatching { repository.fromQQ(song) }.getOrNull() },
+            async { runCatching { repository.fromUnison(song) }.getOrNull() },
+            async { runCatching { repository.fromKugou(song) }.getOrNull() },
+            async { runCatching { repository.fromLrcLib(song) }.getOrNull() },
+        ).awaitAll().filterNotNull().filter { it.synced?.isNotEmpty() == true || it.plain?.isNotEmpty() == true }
+        val best = candidates.maxByOrNull { lyrics ->
+            val lines = lyrics.synced.orEmpty()
+            val wordCount = lines.sumOf { it.words?.size ?: 0 }
+            val syncedBonus = if (lines.isNotEmpty()) 10_000 else 0
+            syncedBonus + wordCount * 20 + lines.size * 10 + lyrics.plain.orEmpty().size
+        }
+        if (best != null) repository.store(song.id, best)
+        best
+    }
+
+    /** Loads cached lyrics first, then follows the configured automatic/manual provider preference. */
     fun loadLyricsForCurrentSong() {
         val song = stablePlayerState.value.currentSong ?: return
         val known = mutableLyrics.value
@@ -648,19 +688,26 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         lyricsJob?.cancel()
         mutableLyrics.value = LyricsState(song.id, loading = true, offset = offset)
         lyricsJob = scope.launch {
-            val lyrics = lyricsRepository.cached(song.id)
-                ?: lyricsRepository.fromSpotify(song, model.lyricsSource())
-                ?: if (settings.value.lyricsFallback) lyricsRepository.fromLrcLib(song) else null
-            mutableLyrics.value = LyricsState(song.id, lyrics = lyrics, offset = offset)
+            val lyrics = runCatching {
+                if (settings.value.lyricsProvider == AppSettings.LYRICS_PROVIDER_AUTO) {
+                    lyricsRepository.cached(song.id) ?: fetchFromConfiguredProvider(song)
+                } else {
+                    fetchFromConfiguredProvider(song)
+                }
+            }.getOrNull()
+            if (stablePlayerState.value.currentSong?.id == song.id) {
+                mutableLyrics.value = LyricsState(song.id, lyrics = lyrics, offset = offset)
+            }
         }
     }
-    /** Called by the "fetch" dialog: the source chain, then its picker when asked for. */
+
+    /** Fetch action respects manual provider choice; forcePick opens the available LRCLIB result picker. */
     fun fetchLyricsForCurrentSong(forcePick: Boolean) {
         val song = stablePlayerState.value.currentSong ?: return
         lyricsJob?.cancel()
         mutableLyricsSearch.value = LyricsSearchUiState.Loading
         lyricsJob = scope.launch {
-            val direct = if (forcePick) null else lyricsRepository.fromSpotify(song, model.lyricsSource()) ?: lyricsRepository.fromLrcLib(song)
+            val direct = if (forcePick) null else fetchFromConfiguredProvider(song)
             if (direct != null) {
                 mutableLyrics.update { it.copy(songId = song.id, lyrics = direct, loading = false) }
                 mutableLyricsSearch.value = LyricsSearchUiState.Success(direct)

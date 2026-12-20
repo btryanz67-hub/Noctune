@@ -320,6 +320,22 @@ private fun AppearanceSettings(model: SpotifeurModel, navController: NavHostCont
         SettingsSection(title = stringResource(R.string.settings_lyrics_screen_section), icon = {}) {
             SwitchSettingItem(stringResource(R.string.settings_immersive_lyrics_title), stringResource(R.string.settings_immersive_lyrics_subtitle), s.immersiveLyrics, { v -> update { it.copy(immersiveLyrics = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_lyrics_fallback_title), stringResource(R.string.settings_lyrics_fallback_subtitle), s.lyricsFallback, { v -> update { it.copy(lyricsFallback = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
+            ThemeSelectorItem(
+                label = "Lyrics provider",
+                description = "Automatic checks Spotify, BetterLyrics TTML, QQ, Unison, KuGou and LRCLIB. Choose a source to use it directly.",
+                options = mapOf(
+                    AppSettings.LYRICS_PROVIDER_AUTO to "Automatic",
+                    AppSettings.LYRICS_PROVIDER_SPOTIFY to "Spotify",
+                    AppSettings.LYRICS_PROVIDER_LRCLIB to "LRCLIB",
+                    AppSettings.LYRICS_PROVIDER_BETTERLYRICS to "BetterLyrics (TTML)",
+                    AppSettings.LYRICS_PROVIDER_KUGOU to "KuGou",
+                    AppSettings.LYRICS_PROVIDER_QQ to "QQ Music (QRC)",
+                    AppSettings.LYRICS_PROVIDER_UNISON to "Unison",
+                ),
+                selectedKey = s.lyricsProvider,
+                onSelectionChanged = { key -> update { it.copy(lyricsProvider = key) } },
+                leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) },
+            )
         }
     }
 }

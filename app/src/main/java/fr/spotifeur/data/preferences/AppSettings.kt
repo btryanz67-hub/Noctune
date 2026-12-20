@@ -28,6 +28,8 @@ data class AppSettings(
     val immersiveLyrics: Boolean = false,
     val immersiveLyricsTimeoutMs: Long = 4000L,
     val lyricsFallback: Boolean = true,
+    /** Lyrics source preference: auto, spotify, or lrclib. */
+    val lyricsProvider: String = LYRICS_PROVIDER_AUTO,
     val defaultTab: String = TAB_HOME,
     val keepPlayingInBackground: Boolean = true,
     val pauseOnVolumeZero: Boolean = false,
@@ -79,6 +81,7 @@ data class AppSettings(
         .put("collageAutoRotate", collageAutoRotate).put("navBarStyle", navBarStyle).put("navBarCompact", navBarCompact)
         .put("navBarCornerRadius", navBarCornerRadius).put("immersiveLyrics", immersiveLyrics)
         .put("immersiveLyricsTimeoutMs", immersiveLyricsTimeoutMs).put("lyricsFallback", lyricsFallback)
+        .put("lyricsProvider", lyricsProvider)
         .put("defaultTab", defaultTab).put("keepPlayingInBackground", keepPlayingInBackground)
         .put("pauseOnVolumeZero", pauseOnVolumeZero).put("resumeOnHeadphones", resumeOnHeadphones)
         .put("persistentShuffle", persistentShuffle).put("showQueueHistory", showQueueHistory)
@@ -104,6 +107,13 @@ data class AppSettings(
         const val MINI_SWIPE_TRACKS = "tracks"
         const val MINI_SWIPE_DISMISS = "dismiss"
         const val MINI_SWIPE_OFF = "off"
+        const val LYRICS_PROVIDER_AUTO = "auto"
+        const val LYRICS_PROVIDER_SPOTIFY = "spotify"
+        const val LYRICS_PROVIDER_LRCLIB = "lrclib"
+        const val LYRICS_PROVIDER_BETTERLYRICS = "betterlyrics"
+        const val LYRICS_PROVIDER_KUGOU = "kugou"
+        const val LYRICS_PROVIDER_QQ = "qq"
+        const val LYRICS_PROVIDER_UNISON = "unison"
 
         /** Unknown or missing fields keep their default, so old backups stay valid. */
         fun fromJson(json: JSONObject): AppSettings {
@@ -127,6 +137,8 @@ data class AppSettings(
                 immersiveLyrics = json.optBoolean("immersiveLyrics", d.immersiveLyrics),
                 immersiveLyricsTimeoutMs = json.optLong("immersiveLyricsTimeoutMs", d.immersiveLyricsTimeoutMs),
                 lyricsFallback = json.optBoolean("lyricsFallback", d.lyricsFallback),
+                lyricsProvider = json.optString("lyricsProvider", d.lyricsProvider)
+                    .takeIf { it in setOf(LYRICS_PROVIDER_AUTO, LYRICS_PROVIDER_SPOTIFY, LYRICS_PROVIDER_LRCLIB, LYRICS_PROVIDER_BETTERLYRICS, LYRICS_PROVIDER_KUGOU, LYRICS_PROVIDER_QQ, LYRICS_PROVIDER_UNISON) } ?: d.lyricsProvider,
                 defaultTab = json.optString("defaultTab", d.defaultTab),
                 keepPlayingInBackground = json.optBoolean("keepPlayingInBackground", d.keepPlayingInBackground),
                 pauseOnVolumeZero = json.optBoolean("pauseOnVolumeZero", d.pauseOnVolumeZero),
