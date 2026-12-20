@@ -639,7 +639,16 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     val isImmersiveTemporarilyDisabled: StateFlow<Boolean> = mutableImmersiveDisabled.asStateFlow()
     private var lyricsJob: Job? = null
 
-    /** Loads the current track's lyrics: saved ones, then Spotify, then LRCLIB if the setting allows. */
+    /** Automatic tries Spotify lyrics first and LRCLIB second. Manual mode uses only the chosen provider. */
+    private suspend fun fetchFromConfiguredProvider(song: Song): Lyrics? =
+        when (settings.value.lyricsProvider) {
+            AppSettings.LYRICS_PROVIDER_SPOTIFY -> lyricsRepository.fromSpotify(song, model.lyricsSource())
+            AppSettings.LYRICS_PROVIDER_LRCLIB -> if (settings.value.lyricsFallback) lyricsRepository.fromLrcLib(song) else null
+            else -> lyricsRepository.fromSpotify(song, model.lyricsSource())
+                ?: if (settings.value.lyricsFallback) lyricsRepository.fromLrcLib(song) else null
+        }
+
+    /** Loads cached lyrics first, then follows the configured automatic/manual provider preference. */
     fun loadLyricsForCurrentSong() {
         val song = stablePlayerState.value.currentSong ?: return
         val known = mutableLyrics.value
@@ -648,19 +657,18 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         lyricsJob?.cancel()
         mutableLyrics.value = LyricsState(song.id, loading = true, offset = offset)
         lyricsJob = scope.launch {
-            val lyrics = lyricsRepository.cached(song.id)
-                ?: lyricsRepository.fromSpotify(song, model.lyricsSource())
-                ?: if (settings.value.lyricsFallback) lyricsRepository.fromLrcLib(song) else null
+            val lyrics = lyricsRepository.cached(song.id) ?: fetchFromConfiguredProvider(song)
             mutableLyrics.value = LyricsState(song.id, lyrics = lyrics, offset = offset)
         }
     }
-    /** Called by the "fetch" dialog: the source chain, then its picker when asked for. */
+
+    /** Fetch action respects manual provider choice; forcePick opens the available LRCLIB result picker. */
     fun fetchLyricsForCurrentSong(forcePick: Boolean) {
         val song = stablePlayerState.value.currentSong ?: return
         lyricsJob?.cancel()
         mutableLyricsSearch.value = LyricsSearchUiState.Loading
         lyricsJob = scope.launch {
-            val direct = if (forcePick) null else lyricsRepository.fromSpotify(song, model.lyricsSource()) ?: lyricsRepository.fromLrcLib(song)
+            val direct = if (forcePick) null else fetchFromConfiguredProvider(song)
             if (direct != null) {
                 mutableLyrics.update { it.copy(songId = song.id, lyrics = direct, loading = false) }
                 mutableLyricsSearch.value = LyricsSearchUiState.Success(direct)
