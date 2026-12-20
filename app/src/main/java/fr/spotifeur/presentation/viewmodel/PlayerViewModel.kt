@@ -675,7 +675,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
             val syncedBonus = if (lines.isNotEmpty()) 10_000 else 0
             syncedBonus + wordCount * 20 + lines.size * 10 + lyrics.plain.orEmpty().size
         }
-        if (best != null) repository.store(song.id, best.toStoredText())
+        if (best != null) repository.store(song.id, best)
         best
     }
 
