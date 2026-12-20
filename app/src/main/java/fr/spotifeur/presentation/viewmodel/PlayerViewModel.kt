@@ -639,14 +639,20 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
     val isImmersiveTemporarilyDisabled: StateFlow<Boolean> = mutableImmersiveDisabled.asStateFlow()
     private var lyricsJob: Job? = null
 
-    /** Automatic tries Spotify lyrics first and LRCLIB second. Manual mode uses only the chosen provider. */
-    private suspend fun fetchFromConfiguredProvider(song: Song): Lyrics? =
-        when (settings.value.lyricsProvider) {
-            AppSettings.LYRICS_PROVIDER_SPOTIFY -> lyricsRepository.fromSpotify(song, model.lyricsSource())
-            AppSettings.LYRICS_PROVIDER_LRCLIB -> lyricsRepository.fromLrcLib(song)
-            else -> lyricsRepository.fromSpotify(song, model.lyricsSource())
-                ?: if (settings.value.lyricsFallback) lyricsRepository.fromLrcLib(song) else null
+    /** Automatic mode walks every configured source in priority order and stops at the first match. */
+    private suspend fun fetchFromConfiguredProvider(song: Song): Lyrics? {
+        val repository = lyricsRepository
+        return when (settings.value.lyricsProvider) {
+            AppSettings.LYRICS_PROVIDER_SPOTIFY -> repository.fromSpotify(song, model.lyricsSource())
+            AppSettings.LYRICS_PROVIDER_LRCLIB -> repository.fromLrcLib(song)
+            AppSettings.LYRICS_PROVIDER_BETTERLYRICS -> repository.fromBetterLyrics(song)
+            AppSettings.LYRICS_PROVIDER_KUGOU -> repository.fromKugou(song)
+            else -> repository.fromSpotify(song, model.lyricsSource())
+                ?: repository.fromBetterLyrics(song)
+                ?: repository.fromKugou(song)
+                ?: repository.fromLrcLib(song)
         }
+    }
 
     /** Loads cached lyrics first, then follows the configured automatic/manual provider preference. */
     fun loadLyricsForCurrentSong() {
