@@ -18,6 +18,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.util.lerp
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -1667,9 +1669,20 @@ fun LyricLineRow(
                     cluster.words.forEachIndexed { clusterOffset, word ->
                         val wordIndex = cluster.startIndex + clusterOffset
                         key("${line.time}_${word.time}_${word.word}_$wordIndex") {
+                            val wordStartMs = word.time.toLong()
+                            val wordEndMs = sanitizedWords.getOrNull(wordIndex + 1)?.time?.toLong()
+                                ?.let { normalizeWordEndTime(wordStartMs, it, lineEndTime) }
+                                ?: normalizeWordEndTime(wordStartMs, lineEndTime, lineEndTime)
+                            val characterProgress = if (!isCurrentLine || position < wordStartMs) {
+                                0f
+                            } else {
+                                ((position - wordStartMs).toFloat() /
+                                    (wordEndMs - wordStartMs).coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+                            }
                             LyricWordSpan(
                                 word = word,
                                 isHighlighted = isCurrentLine && wordIndex == highlightedWordIndex,
+                                highlightProgress = characterProgress,
                                 useAnimatedLyrics = useAnimatedLyrics,
                                 style = style,
                                 highlightedColor = accentColor,
@@ -1707,6 +1720,7 @@ fun LyricLineRow(
 fun LyricWordSpan(
     word: SyncedWord,
     isHighlighted: Boolean,
+    highlightProgress: Float = if (isHighlighted) 1f else 0f,
     useAnimatedLyrics: Boolean = false,
     style: TextStyle,
     highlightedColor: Color,
@@ -1754,17 +1768,38 @@ fun LyricWordSpan(
             color = Color.Transparent,
             fontWeight = FontWeight.Bold,
         )
+        // Base layer remains dim; the highlighted layer is revealed progressively
+        // from left to right according to this word's playback-time interval.
         Text(
             text = word.word,
             style = style,
-            color = color,
-            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Normal,
-            // Scale and alpha applied at draw phase — zero layout impact per frame.
+            color = unhighlightedColor,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 this.alpha = alpha
             }
+        )
+        Text(
+            text = word.word,
+            style = style,
+            color = highlightedColor,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    this.alpha = alpha
+                }
+                .drawWithContent {
+                    val revealWidth = size.width * highlightProgress.coerceIn(0f, 1f)
+                    if (revealWidth > 0f) {
+                        clipRect(left = 0f, top = 0f, right = revealWidth, bottom = size.height) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+                }
         )
     }
 }
