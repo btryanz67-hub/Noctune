@@ -60,3 +60,5 @@ jobs:
             --draft --prerelease --target "$GITHUB_SHA" \
             --title "Noctune debug build ${{ github.run_number }} (${SHORT})" \
             --notes "Debug APK without the Spotify native runtime. Draft release, visible only to the repository owner."
+
+# Rebuild trigger after Dynamic Island Kotlin fixes.
