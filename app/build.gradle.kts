@@ -16,6 +16,7 @@ val nativeRuntime = !fdroid && providers.gradleProperty("nativeRuntime").map(Str
 android {
     namespace = "fr.spotifeur"
     compileSdk = 37
+    // APK package/signature/alignment are checked in the Noctune debug-build workflow.
 
     // One fixed debug key, so that each CI build installs over the previous one. It is a debug key
     // with the public default password: it protects nothing and must never sign a release.
