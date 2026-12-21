@@ -3,7 +3,7 @@ name: Noctune v0.1 - Debug build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, fix/island-playback-crash]
     paths:
       - "app/**"
       - "gradle/**"
