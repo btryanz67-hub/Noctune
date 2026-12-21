@@ -8,6 +8,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
+import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
 import androidx.compose.animation.animateContentSize
@@ -108,7 +109,7 @@ class DynamicIslandNotificationListener : NotificationListenerService() {
         } ?: sessions.firstOrNull {
             it.metadata != null && it.playbackState?.state != PlaybackState.STATE_STOPPED
         }
-        if (selected?.sessionToken == activeController?.sessionToken) {
+        if (selected != null && selected.sessionToken == activeController?.sessionToken) {
             updateFromController(selected)
             return
         }
