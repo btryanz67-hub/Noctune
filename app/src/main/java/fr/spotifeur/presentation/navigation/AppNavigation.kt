@@ -3,6 +3,7 @@ package fr.spotifeur.presentation.navigation
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.fadeIn
@@ -11,6 +12,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -38,6 +41,13 @@ fun AppNavigation(
 ) {
     // The tab chosen in the settings applies at the next start, not while navigating.
     val defaultTab = androidx.compose.runtime.remember { model.ui.settings.value.defaultTab }
+    androidx.compose.runtime.DisposableEffect(navController) {
+        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
+            fr.spotifeur.data.diagnostics.JankMonitor.route = destination.route?.substringBefore('/')?.substringBefore('?').orEmpty()
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     NavHost(
         navController = navController,
         startDestination = when (defaultTab) {
@@ -56,28 +66,28 @@ fun AppNavigation(
             exitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisExit()) },
             popEnterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopEnter()) },
             popExitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopExit()) },
-        ) { HomeScreen(model, navController, paddingValues) }
+        ) { AfterFirstFrame { HomeScreen(model, navController, paddingValues) } }
         composable(
             Screen.Search.route,
             enterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisEnter()) },
             exitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisExit()) },
             popEnterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopEnter()) },
             popExitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopExit()) },
-        ) { SearchScreen(model, navController, paddingValues, onSearchBarActiveChange) }
+        ) { AfterFirstFrame { SearchScreen(model, navController, paddingValues, onSearchBarActiveChange) } }
         composable(
             Screen.Library.route,
             enterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisEnter()) },
             exitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisExit()) },
             popEnterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopEnter()) },
             popExitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopExit()) },
-        ) { LibraryScreen(model, navController, paddingValues) }
+        ) { AfterFirstFrame { LibraryScreen(model, navController, paddingValues) } }
         composable(
             Screen.You.route,
             enterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisEnter()) },
             exitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisExit()) },
             popEnterTransition = { mainRootEnterTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopEnter()) },
             popExitTransition = { mainRootExitTransition(initialState.destination.route, targetState.destination.route, aospSharedAxisPopExit()) },
-        ) { fr.spotifeur.presentation.screens.YouScreen(model, navController, paddingValues) }
+        ) { AfterFirstFrame { fr.spotifeur.presentation.screens.YouScreen(model, navController, paddingValues) } }
         composable(Screen.Settings.route) { SettingsScreen(model, navController) }
         composable(Screen.History.route) { fr.spotifeur.presentation.screens.HistoryScreen(model, navController) }
         composable(Screen.GoogleSignIn.route) { fr.spotifeur.presentation.screens.GoogleSignInScreen(model, navController) }
@@ -117,7 +127,7 @@ private enum class MainRootDirection {
 }
 
 // Base duration for bottom-nav switches at 1x — at 0.5x system scale = ~190 ms.
-private const val BOTTOM_NAV_TRANSITION_DURATION = 380
+private const val BOTTOM_NAV_TRANSITION_DURATION = 220
 
 // MD3 Expressive easing for bottom-nav switches
 private val BottomNavEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
@@ -125,8 +135,11 @@ private val BottomNavEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val MAIN_ROOT_TRANSITION_SPEC =
     tween<IntOffset>(durationMillis = BOTTOM_NAV_TRANSITION_DURATION, easing = BottomNavEasing)
 
-private val MAIN_ROOT_FADE_SPEC =
-    tween<Float>(durationMillis = BOTTOM_NAV_TRANSITION_DURATION / 2, easing = BottomNavEasing)
+private val MAIN_ROOT_FADE_IN_SPEC =
+    tween<Float>(durationMillis = BOTTOM_NAV_TRANSITION_DURATION - 40, delayMillis = 40, easing = BottomNavEasing)
+
+private val MAIN_ROOT_FADE_OUT_SPEC =
+    tween<Float>(durationMillis = 110, easing = LinearEasing)
 
 private fun mainRootDirection(
     fromRoute: String?,
@@ -143,18 +156,9 @@ private fun mainRootEnterTransition(
     toRoute: String?,
     fallback: EnterTransition
 ): EnterTransition = when (mainRootDirection(fromRoute, toRoute)) {
-    MainRootDirection.FORWARD -> {
-        slideInHorizontally(
-            animationSpec = MAIN_ROOT_TRANSITION_SPEC,
-            initialOffsetX = { (it * 0.5f).toInt() }
-        ) + fadeIn(animationSpec = MAIN_ROOT_FADE_SPEC)
-    }
-    MainRootDirection.BACKWARD -> {
-        slideInHorizontally(
-            animationSpec = MAIN_ROOT_TRANSITION_SPEC,
-            initialOffsetX = { -(it * 0.5f).toInt() }
-        ) + fadeIn(animationSpec = MAIN_ROOT_FADE_SPEC)
-    }
+    // A short cross-fade with a hint of direction: two full screens sliding half a width each is what made tab switches hitch.
+    MainRootDirection.FORWARD -> fadeIn(MAIN_ROOT_FADE_IN_SPEC) + slideInHorizontally(MAIN_ROOT_TRANSITION_SPEC) { (it * 0.05f).toInt() }
+    MainRootDirection.BACKWARD -> fadeIn(MAIN_ROOT_FADE_IN_SPEC) + slideInHorizontally(MAIN_ROOT_TRANSITION_SPEC) { -(it * 0.05f).toInt() }
     null -> fallback
 }
 
@@ -163,17 +167,19 @@ private fun mainRootExitTransition(
     toRoute: String?,
     fallback: ExitTransition
 ): ExitTransition = when (mainRootDirection(fromRoute, toRoute)) {
-    MainRootDirection.FORWARD -> {
-        slideOutHorizontally(
-            animationSpec = MAIN_ROOT_TRANSITION_SPEC,
-            targetOffsetX = { -(it * 0.5f).toInt() }
-        ) + fadeOut(animationSpec = MAIN_ROOT_FADE_SPEC)
-    }
-    MainRootDirection.BACKWARD -> {
-        slideOutHorizontally(
-            animationSpec = MAIN_ROOT_TRANSITION_SPEC,
-            targetOffsetX = { (it * 0.5f).toInt() }
-        ) + fadeOut(animationSpec = MAIN_ROOT_FADE_SPEC)
-    }
+    MainRootDirection.FORWARD -> fadeOut(MAIN_ROOT_FADE_OUT_SPEC)
+    MainRootDirection.BACKWARD -> fadeOut(MAIN_ROOT_FADE_OUT_SPEC)
     null -> fallback
+}
+
+
+/**
+ * Composes its content one frame late. A tab screen is built from nothing when it is opened; doing it in the frame
+ * where the transition starts made that frame long. The screen is still transparent then, so nothing is missed.
+ */
+@androidx.compose.runtime.Composable
+private fun AfterFirstFrame(content: @androidx.compose.runtime.Composable () -> Unit) {
+    var ready by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; ready = true }
+    if (ready) content()
 }

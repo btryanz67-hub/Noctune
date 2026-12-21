@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -193,7 +194,8 @@ private fun PlayerInternalNavigationItemsRow(
                 dragging = false
                 barScope.launch { bubbleX.animateTo(itemWidthPx * index, lensSpring) }
                 val route = navItems[index].screen.route
-                if (route != latestCurrentRoute && latestNavigationEnabled) navController.navigateToTopLevelSafely(route)
+                // The lens is already moving: the heavy part, composing the next screen, waits for the next frame.
+                if (route != latestCurrentRoute && latestNavigationEnabled) barScope.launch { withFrameNanos { }; navController.navigateToTopLevelSafely(route) }
             },
             onDragCancel = {
                 dragging = false
@@ -215,30 +217,31 @@ private fun PlayerInternalNavigationItemsRow(
             val itemRoute = item.screen.route
             val isSearchTab = itemRoute == Screen.Search.route
             val isAlreadySelected = latestCurrentRoute == itemRoute
+            // The lens leaves at once; the next screen is composed one frame later so that frame is not the one the lens starts in.
+            val goTo: () -> Unit = {
+                val index = navItems.indexOf(item)
+                if (index >= 0 && itemWidthPx > 0f) barScope.launch { bubbleX.animateTo(itemWidthPx * index, lensSpring) }
+                scope.launch { withFrameNanos { }; navController.navigateToTopLevelSafely(itemRoute) }
+            }
             if (isSearchTab) {
                 val now = SystemClock.elapsedRealtime()
                 val isDoubleTap = now - lastSearchTapTimestamp <= 350L
                 lastSearchTapTimestamp = now
-                if (!isAlreadySelected) {
-                    if (!navController.navigateToTopLevelSafely(itemRoute)) {
-                        lastSearchTapTimestamp = 0L
-                        return@click
-                    }
-                }
+                if (!isAlreadySelected) goTo()
                 if (isDoubleTap) {
                     lastSearchTapTimestamp = 0L
                     if (isAlreadySelected) {
                         latestOnSearchIconDoubleTap()
                     } else {
                         scope.launch {
-                            delay(160L)
+                            delay(200L)
                             latestOnSearchIconDoubleTap()
                         }
                     }
                 }
             } else if (!isAlreadySelected) {
                 lastSearchTapTimestamp = 0L
-                navController.navigateToTopLevelSafely(itemRoute)
+                goTo()
             } else {
                 lastSearchTapTimestamp = 0L
             }

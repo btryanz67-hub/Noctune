@@ -79,18 +79,16 @@ private val BlurredCoverVeil = Brush.verticalGradient(
 /** The cover itself, blurred, saturated and darkened: the card's background continues the artwork. */
 @Composable
 internal fun BoxScope.BlurredCover(imageUrl: String?) {
-    val blurAvailable = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     if (imageUrl != null) SmartImage(
         model = imageUrl, contentDescription = null, contentScale = ContentScale.Crop,
-        targetSize = coil.size.Size(160, 160),
+        // A 24 px picture stretched over the card is already blurred: no blur effect per card, which each cost a full-size pass.
+        targetSize = coil.size.Size(24, 24),
         colorFilter = BlurredCoverFilter,
-        // Enlarged so the blur's faded rim falls outside the card and only the full colour shows.
-        modifier = Modifier.matchParentSize().graphicsLayer { scaleX = 1.6f; scaleY = 1.6f }.blur(40.dp, BlurredEdgeTreatment.Unbounded),
+        modifier = Modifier.matchParentSize(),
     // No cover: a deep tint of the accent, so the white texts read in light and dark themes.
     ) else Box(Modifier.matchParentSize().background(toneOf(MaterialTheme.colorScheme.primary, 26.0, 36.0)))
     Box(Modifier.matchParentSize().background(BlurredCoverVeil))
-    // Without blur (Android 11 and older) the plain picture needs a stronger veil under the text.
-    if (!blurAvailable) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.3f)))
+    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.16f)))
 }
 
 private val CardTitleShadow = Shadow(Color.Black.copy(alpha = 0.35f), blurRadius = 8f)

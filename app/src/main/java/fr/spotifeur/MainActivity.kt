@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        fr.spotifeur.data.diagnostics.JankMonitor.attach(this)
         enableEdgeToEdge()
         setContent {
             val model: SpotifeurModel = viewModel()
