@@ -243,12 +243,14 @@ class IslandController(private val context: Context, private val player: Player)
     private fun attach() {
         val viewOwner = IslandViewOwner().also { owner = it }
         val compose = ComposeView(context).apply {
+            setContent { IslandContent(state, this@IslandController) }
+        }
+        val frame = OutsideFrame(context) { state.expanded = false }.apply {
             setViewTreeLifecycleOwner(viewOwner)
             setViewTreeSavedStateRegistryOwner(viewOwner)
             setViewTreeViewModelStoreOwner(viewOwner)
-            setContent { IslandContent(state, this@IslandController) }
+            addView(compose)
         }
-        val frame = OutsideFrame(context) { state.expanded = false }.apply { addView(compose) }
         host = frame
         windowIsExpanded = false
         try {
