@@ -806,6 +806,9 @@ private fun IslandSettingsSection(s: AppSettings, update: ((AppSettings) -> AppS
                 )
             }
             SwitchSettingItem(stringResource(R.string.settings_island_hide_title), stringResource(R.string.settings_island_hide_subtitle), s.islandHideWithStatusBar, { v -> update { it.copy(islandHideWithStatusBar = v) } }, leadingIcon = { Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.secondary) })
+            if (s.islandHideWithStatusBar) {
+                SwitchSettingItem(stringResource(R.string.settings_island_handle_title), stringResource(R.string.settings_island_handle_subtitle), s.islandEdgeHandle, { v -> update { it.copy(islandEdgeHandle = v) } }, leadingIcon = { Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.secondary) })
+            }
             SwitchSettingItem(stringResource(R.string.settings_island_lyrics_title), stringResource(R.string.settings_island_lyrics_subtitle), s.islandLyrics, { v -> update { it.copy(islandLyrics = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SliderSettingsItem(
                 label = stringResource(R.string.settings_island_x),

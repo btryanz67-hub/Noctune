@@ -68,4 +68,6 @@
     <string name="settings_island_a11y_subtitle">Find Noctune Island in the list and switch it on. If Android blocks it, open the app info, tap the three dots and choose Allow restricted settings</string>
     <string name="settings_island_a11y_action">Open settings</string>
     <string name="island_accessibility_description">Only used to draw the Dynamic Island above other windows. It does not read your screen or what you type.</string>
+    <string name="settings_island_handle_title">Edge handle</string>
+    <string name="settings_island_handle_subtitle">While the island is hidden with the status bar, a thin bar stays at the top edge. Pull down from it to bring the island back for a few seconds</string>
 </resources>

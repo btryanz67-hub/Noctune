@@ -84,6 +84,9 @@ class IslandController(private val context: Context, private val player: Player)
     private var windowIsExpanded = false
     private var statusBarVisible = true
     private var pausedSince = 0L
+    private var peekUntil = 0L
+    private var handle: View? = null
+    private var handleWindows: WindowManager = appWindows
 
     private var trackId: String? = null
     private var lyrics: Lyrics? = null
@@ -210,10 +213,43 @@ class IslandController(private val context: Context, private val player: Player)
     }
 
     private fun updateShown() {
-        val recentlyPaused = state.playing || android.os.SystemClock.elapsedRealtime() - pausedSince < PAUSED_VISIBLE_MS
-        val shown = trackId != null && (recentlyPaused || state.expanded) &&
-            (statusBarVisible || state.expanded || !store.settings.value.islandHideWithStatusBar)
+        val settings = store.settings.value
+        val now = android.os.SystemClock.elapsedRealtime()
+        val active = trackId != null && (state.playing || now - pausedSince < PAUSED_VISIBLE_MS || state.expanded)
+        val barAllows = statusBarVisible || state.expanded || !settings.islandHideWithStatusBar
+        val shown = active && (barAllows || now < peekUntil)
         if (shown != state.shown) { state.shown = shown; applyWindow() }
+        // Hidden because an app took the status bar: leave a thin handle to bring the island back for a moment.
+        if (active && !shown && settings.islandEdgeHandle && host != null) addHandle() else removeHandle()
+    }
+
+    /** The user pulled down from the handle: show the capsule for a few seconds. */
+    private fun peek() {
+        peekUntil = android.os.SystemClock.elapsedRealtime() + PEEK_MS
+        updateShown()
+    }
+
+    private fun addHandle() {
+        if (handle != null) return
+        val wm = hostWindows
+        val view = EdgeHandle(context, density, ::peek)
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        val type = if (hostAboveNotifications) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        val params = WindowManager.LayoutParams(px(HANDLE_WIDTH), px(HANDLE_HEIGHT), type, flags, PixelFormat.TRANSLUCENT).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = px(store.settings.value.islandX)
+            y = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            title = "NoctuneIslandHandle"
+        }
+        runCatching { wm.addView(view, params); handle = view; handleWindows = wm }
+    }
+
+    private fun removeHandle() {
+        handle?.let { runCatching { handleWindows.removeViewImmediate(it) } }
+        handle = null
     }
 
     // ---- settings --------------------------------------------------------------------------------------------
@@ -222,6 +258,7 @@ class IslandController(private val context: Context, private val player: Player)
         state.pillWidth = settings.islandWidth
         state.pillHeight = settings.islandHeight
         state.showLyrics = settings.islandLyrics
+        removeHandle() // re-added at the right place by the next update
         val screenWidthDp = (context.resources.displayMetrics.widthPixels / density).toInt()
         state.expandedWidth = EXPANDED_WIDTH.coerceAtMost(screenWidthDp - 16).coerceAtLeast(settings.islandWidth)
         state.expandedHeight = if (settings.islandLyrics) EXPANDED_HEIGHT_LYRICS else EXPANDED_HEIGHT
@@ -278,6 +315,7 @@ class IslandController(private val context: Context, private val player: Player)
     }
 
     private fun detach() {
+        removeHandle()
         probe?.let { runCatching { probeWindows.removeViewImmediate(it) } }; probe = null
         host?.let { runCatching { hostWindows.removeViewImmediate(it) } }; host = null
         owner?.destroy(); owner = null
@@ -358,6 +396,29 @@ class IslandController(private val context: Context, private val player: Player)
         applyWindow()
     }
 
+    /** A thin bar at the top edge: a tap or a pull down from it asks for the island. */
+    private class EdgeHandle(context: Context, private val density: Float, private val onPeek: () -> Unit) : FrameLayout(context) {
+        private var downY = 0f
+        private var fired = false
+
+        init {
+            val bar = View(context).apply {
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 100f; setColor(0x66FFFFFF) }
+            }
+            addView(bar, LayoutParams((56 * density).toInt(), (3 * density).toInt(), Gravity.CENTER_HORIZONTAL or Gravity.TOP))
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downY = event.rawY; fired = false }
+                MotionEvent.ACTION_MOVE -> if (!fired && event.rawY - downY > 6 * density) { fired = true; onPeek() }
+                // The system may cancel the touch when it reveals the status bar itself.
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (!fired) { fired = true; onPeek() }
+            }
+            return true
+        }
+    }
+
     /** Touches outside the card (the apps below) fold it back. */
     private class OutsideFrame(context: Context, private val outside: () -> Unit) : FrameLayout(context) {
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -369,6 +430,9 @@ class IslandController(private val context: Context, private val player: Player)
     companion object {
         private const val TICK_MS = 300L
         private const val PAUSED_VISIBLE_MS = 20_000L
+        private const val PEEK_MS = 5000L
+        private const val HANDLE_WIDTH = 120
+        private const val HANDLE_HEIGHT = 8
         const val EXPANDED_WIDTH = 330
         const val EXPANDED_HEIGHT = 132
         const val EXPANDED_HEIGHT_LYRICS = 176

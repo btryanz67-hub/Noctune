@@ -68,4 +68,6 @@
     <string name="settings_island_a11y_subtitle">Trouvez Noctune Island dans la liste et activez-le. Si Android le bloque, ouvrez les infos de l\'application, touchez les trois points et choisissez Autoriser les paramètres restreints</string>
     <string name="settings_island_a11y_action">Ouvrir les paramètres</string>
     <string name="island_accessibility_description">Sert uniquement à dessiner la Dynamic Island au-dessus des autres fenêtres. Elle ne lit pas votre écran ni ce que vous saisissez.</string>
+    <string name="settings_island_handle_title">Poignée du bord</string>
+    <string name="settings_island_handle_subtitle">Quand l\'île est masquée avec la barre d\'état, une fine barre reste en haut de l\'écran. Tirez vers le bas depuis elle pour faire revenir l\'île quelques secondes</string>
 </resources>
