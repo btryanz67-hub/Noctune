@@ -169,7 +169,7 @@ fun SettingsScreen(model: SpotifeurModel, navController: NavHostController) {
     val settings by model.ui.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val overlayAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
-    val enabledListeners = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_NOTIFICATION_LISTENERS).orEmpty()
+    val enabledListeners = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty()
     val listenerAllowed = enabledListeners.contains(
         ComponentName(context, fr.spotifeur.dynamicisland.DynamicIslandNotificationListener::class.java).flattenToString()
     )
