@@ -64,6 +64,8 @@ class IslandController(private val context: Context, private val player: Player)
     private var windowIsExpanded = false
     private var statusBarVisible = true
     private var pausedSince = 0L
+    private var started = false
+    private var closed = false
 
     private var trackId: String? = null
     private var lyrics: Lyrics? = null
@@ -76,16 +78,26 @@ class IslandController(private val context: Context, private val player: Player)
             runCatching {
                 if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_MEDIA_METADATA_CHANGED) ||
                     events.contains(Player.EVENT_TIMELINE_CHANGED)) syncTrack()
-                if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) syncPlaying()
+                if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) syncPlaying()
             }.onFailure { android.util.Log.e("NoctuneIsland", "Player event handling failed", it) }
         }
     }
 
     fun start() {
-        player.addListener(listener)
-        syncTrack(); syncPlaying()
-        scope.launch { store.settings.collect { applySettings(it); reconcile() } }
-        // The permission can be granted while the app is away, and the status bar changes without any callback.
+        if (started || closed) return
+        started = true
+        runCatching { player.addListener(listener) }
+            .onFailure { android.util.Log.e("NoctuneIsland", "Could not observe playback", it) }
+        // Initial state is best-effort: a transient overlay/player error must not stop the service.
+        runCatching { syncTrack() }.onFailure { android.util.Log.e("NoctuneIsland", "Initial track sync failed", it) }
+        runCatching { syncPlaying() }.onFailure { android.util.Log.e("NoctuneIsland", "Initial playback sync failed", it) }
+        scope.launch {
+            store.settings.collect { settings ->
+                runCatching { applySettings(settings); reconcile() }
+                    .onFailure { android.util.Log.e("NoctuneIsland", "Settings update failed", it) }
+            }
+        }
+        // Re-check permission and system bars because Android offers no callback for either change.
         scope.launch {
             while (true) {
                 delay(TICK_MS)
@@ -96,8 +108,12 @@ class IslandController(private val context: Context, private val player: Player)
     }
 
     fun close() {
-        player.removeListener(listener)
-        detach()
+        if (closed) return
+        closed = true
+        runCatching { player.removeListener(listener) }
+            .onFailure { android.util.Log.w("NoctuneIsland", "Could not detach player listener", it) }
+        runCatching { detach() }
+            .onFailure { android.util.Log.w("NoctuneIsland", "Could not remove overlay windows", it) }
         scope.cancel()
     }
 
@@ -122,7 +138,7 @@ class IslandController(private val context: Context, private val player: Player)
     }
 
     private fun syncPlaying() {
-        val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+        val playing = player.isPlaying
         if (!playing && state.playing) pausedSince = android.os.SystemClock.elapsedRealtime()
         state.playing = playing
         updateDuration()
@@ -276,6 +292,10 @@ class IslandController(private val context: Context, private val player: Player)
     private fun applyWindow() {
         val view = host ?: return
         runCatching { windows.updateViewLayout(view, islandParams()) }
+            .onFailure { error ->
+                android.util.Log.w("NoctuneIsland", "Overlay window became unavailable; rebuilding it", error)
+                runCatching { detach() }
+            }
     }
 
     /**
