@@ -72,9 +72,12 @@ class IslandController(private val context: Context, private val player: Player)
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
-            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_MEDIA_METADATA_CHANGED) ||
-                events.contains(Player.EVENT_TIMELINE_CHANGED)) syncTrack()
-            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) syncPlaying()
+            // Overlay failures must not escape into ExoPlayer's listener dispatch.
+            runCatching {
+                if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_MEDIA_METADATA_CHANGED) ||
+                    events.contains(Player.EVENT_TIMELINE_CHANGED)) syncTrack()
+                if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) syncPlaying()
+            }.onFailure { android.util.Log.e("NoctuneIsland", "Player event handling failed", it) }
         }
     }
 
@@ -86,7 +89,8 @@ class IslandController(private val context: Context, private val player: Player)
         scope.launch {
             while (true) {
                 delay(TICK_MS)
-                tick()
+                runCatching { tick() }
+                    .onFailure { android.util.Log.e("NoctuneIsland", "Overlay update failed; playback remains active", it) }
             }
         }
     }
