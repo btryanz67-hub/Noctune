@@ -52,10 +52,12 @@ android {
     } else {
         sourceSets.getByName("androidTest").kotlin.directories.add(file("src/standardAndroidTest/java").path)
     }
+    // A debuggable app runs without ART's optimisations: Compose is several times slower and every first use of a
+    // screen hitches. The test builds are signed with the fixed debug key, and nobody attaches a debugger to them.
+    buildTypes.getByName("debug").isDebuggable = false
     if (nativeRuntime) {
         // This supplied JNI version uses dotted FindClass names rejected by CheckJNI.
         // Run it with the same non-debuggable configuration as the source application.
-        buildTypes.getByName("debug").isDebuggable = false
         packaging.jniLibs.useLegacyPackaging = true
         sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/spotifyRuntime/assets").get().asFile)
         sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/spotifyRuntime/jniLibs").get().asFile)
