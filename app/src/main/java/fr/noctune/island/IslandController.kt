@@ -55,6 +55,7 @@ import kotlin.math.roundToInt
 class IslandController(private val context: Context, private val player: Player) : IslandActions {
     /** A failure in the island must never take the player down: it is written to the diagnostics and the island stays off. */
     private var failed = false
+    private var started = false
     private fun fail(area: String, error: Throwable) {
         failed = true
         val frames = error.stackTrace.take(6).joinToString(" ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
@@ -93,11 +94,13 @@ class IslandController(private val context: Context, private val player: Player)
         override fun onEvents(player: Player, events: Player.Events) = guarded("player") {
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_MEDIA_METADATA_CHANGED) ||
                 events.contains(Player.EVENT_TIMELINE_CHANGED)) syncTrack()
-            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) syncPlaying()
+            if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED) || events.contains(Player.EVENT_PLAYBACK_STATE_CHANGED)) syncPlaying()
         }
     }
 
     fun start() {
+        if (started || failed) return
+        started = true
         player.addListener(listener)
         guarded("start") { syncTrack(); syncPlaying() }
         scope.launch { store.settings.collect { guarded("settings") { applySettings(it); reconcile() } } }
@@ -137,7 +140,7 @@ class IslandController(private val context: Context, private val player: Player)
     }
 
     private fun syncPlaying() {
-        val playing = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+        val playing = player.isPlaying
         if (!playing && state.playing) pausedSince = android.os.SystemClock.elapsedRealtime()
         state.playing = playing
         updateDuration()
@@ -247,13 +250,12 @@ class IslandController(private val context: Context, private val player: Player)
 
     private fun attach() {
         val viewOwner = IslandViewOwner().also { owner = it }
-        val compose = ComposeView(context).apply {
+        val compose = ComposeView(context).apply { setContent { IslandContent(state, this@IslandController) } }
+        val frame = OutsideFrame(context) { state.expanded = false }.apply {
+            // Compose looks for these from the root view of the window, which is this frame, not the ComposeView inside it.
             setViewTreeLifecycleOwner(viewOwner)
             setViewTreeSavedStateRegistryOwner(viewOwner)
             setViewTreeViewModelStoreOwner(viewOwner)
-            setContent { IslandContent(state, this@IslandController) }
-        }
-        val frame = OutsideFrame(context) { state.expanded = false }.apply {
             // The overlay is not for accessibility services to walk: Compose would build semantics for a window nobody reads.
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addView(compose)

@@ -116,7 +116,9 @@ class SpotifeurPlaybackService : MediaSessionService() {
                     if (controller.packageName == packageName || controller.isTrusted) super.onConnect(session, controller)
                     else MediaSession.ConnectionResult.reject()
             }).build()
-        island = fr.noctune.island.IslandController(this, player).also { it.start() }
+        // The optional overlay must never prevent the playback service from starting.
+        runCatching { fr.noctune.island.IslandController(this, player).also { island = it; it.start() } }
+            .onFailure { android.util.Log.e("NoctuneIsland", "Dynamic Island failed to start; playback continues", it); island = null }
     }
     private fun updateNormalization(player: androidx.media3.common.Player) {
         val sink = normalizingSink ?: return
@@ -134,7 +136,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
         if (!keepPlaying || mediaSession?.player?.playWhenReady != true) stopSelf()
     }
     override fun onDestroy() {
-        island?.close(); island = null
+        runCatching { island?.close() }; island = null
         behavior?.close(); behavior = null
         preloader?.close(); preloader = null
         recovery?.close(); recovery = null
