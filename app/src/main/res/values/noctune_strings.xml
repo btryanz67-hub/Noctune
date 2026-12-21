@@ -47,4 +47,19 @@
     <string name="genre_dangdut">Dangdut</string>
     <string name="genre_jazz">Jazz</string>
     <string name="genre_religious">Religious</string>
+    <!-- Dynamic Island -->
+    <string name="settings_island_section">Dynamic Island</string>
+    <string name="settings_island_title">Dynamic Island</string>
+    <string name="settings_island_subtitle">A capsule over every app with the song and its lyrics. Tap it to open the controls</string>
+    <string name="settings_island_permission_title">Permission needed</string>
+    <string name="settings_island_permission_subtitle">Allow Noctune to display over other apps for the island to appear</string>
+    <string name="settings_island_permission_action">Allow</string>
+    <string name="settings_island_hide_title">Follow the status bar</string>
+    <string name="settings_island_hide_subtitle">Hidden when an app hides the status bar (games, full-screen video), back with it</string>
+    <string name="settings_island_lyrics_title">Show lyrics</string>
+    <string name="settings_island_lyrics_subtitle">The line being sung, under the title. Lyrics are fetched online for each song</string>
+    <string name="settings_island_x">Horizontal position</string>
+    <string name="settings_island_y">Distance from the top</string>
+    <string name="settings_island_width">Capsule width</string>
+    <string name="settings_island_height">Capsule height</string>
 </resources>

@@ -242,6 +242,7 @@ private fun AppearanceSettings(model: SpotifeurModel, navController: NavHostCont
             SwitchSettingItem(stringResource(R.string.settings_disable_blur_all_over_title), stringResource(R.string.settings_disable_blur_all_over_subtitle), s.disableBlur, { v -> update { it.copy(disableBlur = v) } }, leadingIcon = { Icon(Icons.Rounded.BlurOff, null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_show_scrollbar_title), stringResource(R.string.settings_show_scrollbar_subtitle), s.showScrollbar, { v -> update { it.copy(showScrollbar = v) } }, leadingIcon = { Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.secondary) })
         }
+        IslandSettingsSection(s, update)
         SettingsSection(title = stringResource(R.string.settings_lists_section), icon = {}) {
             SwitchSettingItem(stringResource(R.string.settings_compact_lists_title), stringResource(R.string.settings_compact_lists_subtitle), s.compactLists, { v -> update { it.copy(compactLists = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_view_week_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_source_badges_title), stringResource(R.string.settings_source_badges_subtitle), s.showSourceBadges, { v -> update { it.copy(showSourceBadges = v) } }, leadingIcon = { Icon(Icons.Outlined.Style, null, tint = MaterialTheme.colorScheme.secondary) })
@@ -742,6 +743,73 @@ private fun PageActionsSettings(model: SpotifeurModel, navController: NavHostCon
         }
         androidx.compose.material3.TextButton(onClick = { model.ui.updateSettings { it.copy(albumActions = "", playlistActions = "") } }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings_pages_reset))
+        }
+    }
+}
+
+
+/** Dynamic Island: switch, the "display over other apps" permission, what it shows, and where it sits. */
+@Composable
+private fun IslandSettingsSection(s: AppSettings, update: ((AppSettings) -> AppSettings) -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var granted by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    // The permission is granted in the system settings: look again when the user comes back.
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = android.provider.Settings.canDrawOverlays(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val askPermission = {
+        context.startActivity(
+            android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+    SettingsSection(title = stringResource(R.string.settings_island_section), icon = {}) {
+        SwitchSettingItem(
+            stringResource(R.string.settings_island_title), stringResource(R.string.settings_island_subtitle), s.islandEnabled,
+            { v -> update { it.copy(islandEnabled = v) }; if (v && !granted) askPermission() },
+            leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) },
+        )
+        if (!granted) {
+            ActionSettingsItem(
+                title = stringResource(R.string.settings_island_permission_title),
+                subtitle = stringResource(R.string.settings_island_permission_subtitle),
+                icon = { Icon(Icons.Outlined.Style, null, tint = MaterialTheme.colorScheme.secondary) },
+                primaryActionLabel = stringResource(R.string.settings_island_permission_action),
+                onPrimaryAction = askPermission,
+            )
+        }
+        if (s.islandEnabled) {
+            SwitchSettingItem(stringResource(R.string.settings_island_hide_title), stringResource(R.string.settings_island_hide_subtitle), s.islandHideWithStatusBar, { v -> update { it.copy(islandHideWithStatusBar = v) } }, leadingIcon = { Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.secondary) })
+            SwitchSettingItem(stringResource(R.string.settings_island_lyrics_title), stringResource(R.string.settings_island_lyrics_subtitle), s.islandLyrics, { v -> update { it.copy(islandLyrics = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
+            SliderSettingsItem(
+                label = stringResource(R.string.settings_island_x),
+                value = s.islandX.toFloat(), valueRange = -150f..150f, steps = 0,
+                onValueChange = { v -> update { it.copy(islandX = v.toInt()) } },
+                valueText = { "${it.toInt()} dp" },
+            )
+            SliderSettingsItem(
+                label = stringResource(R.string.settings_island_y),
+                value = s.islandY.toFloat(), valueRange = 0f..80f, steps = 0,
+                onValueChange = { v -> update { it.copy(islandY = v.toInt()) } },
+                valueText = { "${it.toInt()} dp" },
+            )
+            SliderSettingsItem(
+                label = stringResource(R.string.settings_island_width),
+                value = s.islandWidth.toFloat(), valueRange = 120f..280f, steps = 0,
+                onValueChange = { v -> update { it.copy(islandWidth = v.toInt()) } },
+                valueText = { "${it.toInt()} dp" },
+            )
+            SliderSettingsItem(
+                label = stringResource(R.string.settings_island_height),
+                value = s.islandHeight.toFloat(), valueRange = 26f..48f, steps = 0,
+                onValueChange = { v -> update { it.copy(islandHeight = v.toInt()) } },
+                valueText = { "${it.toInt()} dp" },
+            )
         }
     }
 }

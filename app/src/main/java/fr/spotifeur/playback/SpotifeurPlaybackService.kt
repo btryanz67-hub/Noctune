@@ -36,6 +36,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
     private var preloader: QueuePreloader? = null
     private var recovery: PlaybackRecovery? = null
     private var normalizingSink: NormalizingAudioSink? = null
+    private var island: fr.noctune.island.IslandController? = null
     private val effectsScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main.immediate + kotlinx.coroutines.SupervisorJob())
     override fun onCreate() {
         super.onCreate()
@@ -115,6 +116,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
                     if (controller.packageName == packageName || controller.isTrusted) super.onConnect(session, controller)
                     else MediaSession.ConnectionResult.reject()
             }).build()
+        island = fr.noctune.island.IslandController(this, player).also { it.start() }
     }
     private fun updateNormalization(player: androidx.media3.common.Player) {
         val sink = normalizingSink ?: return
@@ -132,6 +134,7 @@ class SpotifeurPlaybackService : MediaSessionService() {
         if (!keepPlaying || mediaSession?.player?.playWhenReady != true) stopSelf()
     }
     override fun onDestroy() {
+        island?.close(); island = null
         behavior?.close(); behavior = null
         preloader?.close(); preloader = null
         recovery?.close(); recovery = null
