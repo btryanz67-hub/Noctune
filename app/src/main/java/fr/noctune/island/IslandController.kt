@@ -24,6 +24,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import coil.imageLoader
 import coil.request.ImageRequest
 import fr.spotifeur.MainActivity
+import fr.spotifeur.data.diagnostics.DiagnosticLog
 import fr.spotifeur.data.model.Lyrics
 import fr.spotifeur.data.model.toSong
 import fr.spotifeur.data.preferences.AppSettings
@@ -32,6 +33,7 @@ import fr.spotifeur.data.repository.LyricsRepository
 import fr.spotifeur.playback.musicOf
 import fr.spotifeur.playback.togglePlayback
 import fr.spotifeur.presentation.components.resolveCurrentLineIndex
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,7 +53,20 @@ import kotlin.math.roundToInt
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class IslandController(private val context: Context, private val player: Player) : IslandActions {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /** A failure in the island must never take the player down: it is written to the diagnostics and the island stays off. */
+    private var failed = false
+    private fun fail(area: String, error: Throwable) {
+        failed = true
+        val frames = error.stackTrace.take(6).joinToString(" ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+        DiagnosticLog.recordNow("island", "$area ${error.javaClass.name} ${error.message.orEmpty().take(120)} at $frames", limit = 1200)
+        runCatching { detach() }
+    }
+    private inline fun guarded(area: String, block: () -> Unit) {
+        if (failed) return
+        try { block() } catch (error: Throwable) { fail(area, error) }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, error -> fail("coroutine", error) })
     private val store = SettingsStore.get(context)
     private val appWindows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     /** The window manager the island was added to, to remove it from the same one. */
@@ -75,7 +90,7 @@ class IslandController(private val context: Context, private val player: Player)
     private var accentJob: Job? = null
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) {
+        override fun onEvents(player: Player, events: Player.Events) = guarded("player") {
             if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) || events.contains(Player.EVENT_MEDIA_METADATA_CHANGED) ||
                 events.contains(Player.EVENT_TIMELINE_CHANGED)) syncTrack()
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) || events.contains(Player.EVENT_PLAY_WHEN_READY_CHANGED)) syncPlaying()
@@ -84,13 +99,13 @@ class IslandController(private val context: Context, private val player: Player)
 
     fun start() {
         player.addListener(listener)
-        syncTrack(); syncPlaying()
-        scope.launch { store.settings.collect { applySettings(it); reconcile() } }
+        guarded("start") { syncTrack(); syncPlaying() }
+        scope.launch { store.settings.collect { guarded("settings") { applySettings(it); reconcile() } } }
         // The permission can be granted while the app is away, and the status bar changes without any callback.
         scope.launch {
             while (true) {
                 delay(TICK_MS)
-                tick()
+                guarded("tick") { tick() }
             }
         }
     }
@@ -218,6 +233,7 @@ class IslandController(private val context: Context, private val player: Player)
 
     /** Adds or removes the windows according to the setting, the permission and whether a song is there. */
     private fun reconcile() {
+        if (failed) return
         val above = aboveNotifications()
         val want = store.settings.value.islandEnabled && (canDraw() || above) && trackId != null
         if (host != null && (!want || above != hostAboveNotifications)) detach()
@@ -237,7 +253,11 @@ class IslandController(private val context: Context, private val player: Player)
             setViewTreeViewModelStoreOwner(viewOwner)
             setContent { IslandContent(state, this@IslandController) }
         }
-        val frame = OutsideFrame(context) { state.expanded = false }.apply { addView(compose) }
+        val frame = OutsideFrame(context) { state.expanded = false }.apply {
+            // The overlay is not for accessibility services to walk: Compose would build semantics for a window nobody reads.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(compose)
+        }
         host = frame
         windowIsExpanded = false
         hostAboveNotifications = aboveNotifications()
@@ -246,16 +266,18 @@ class IslandController(private val context: Context, private val player: Player)
             hostWindows.addView(frame, islandParams())
             viewOwner.resume()
             addProbe()
-        } catch (_: Exception) {
-            // The permission was withdrawn between the check and the call.
+        } catch (error: Throwable) {
+            // Most often the permission was withdrawn between the check and the call; anything else is reported.
+            runCatching { hostWindows.removeViewImmediate(frame) }
             host = null; owner?.destroy(); owner = null
+            if (error !is WindowManager.BadTokenException && error !is SecurityException) fail("attach", error)
         }
         applySettings(store.settings.value)
     }
 
     private fun detach() {
-        probe?.let { runCatching { probeWindows.removeView(it) } }; probe = null
-        host?.let { runCatching { hostWindows.removeView(it) } }; host = null
+        probe?.let { runCatching { probeWindows.removeViewImmediate(it) } }; probe = null
+        host?.let { runCatching { hostWindows.removeViewImmediate(it) } }; host = null
         owner?.destroy(); owner = null
         state.shown = false; state.expanded = false
         statusBarVisible = true
@@ -310,16 +332,16 @@ class IslandController(private val context: Context, private val player: Player)
             }
             title = "NoctuneIslandProbe"
         }
-        view.viewTreeObserver.addOnGlobalLayoutListener { checkStatusBar() }
+        view.viewTreeObserver.addOnGlobalLayoutListener { guarded("probe") { checkStatusBar() } }
         probe = view
         runCatching { probeWindows.addView(view, params) }.onFailure { probe = null }
     }
 
     // ---- IslandActions ---------------------------------------------------------------------------------------
 
-    override fun playPause() = togglePlayback(player)
-    override fun next() { if (player.hasNextMediaItem()) player.seekToNextMediaItem() }
-    override fun previous() = player.seekToPrevious()
+    override fun playPause() = guarded("playPause") { togglePlayback(player) }
+    override fun next() = guarded("next") { if (player.hasNextMediaItem()) player.seekToNextMediaItem() }
+    override fun previous() = guarded("previous") { player.seekToPrevious() }
 
     override fun openApp() {
         state.expanded = false
