@@ -3,7 +3,7 @@ name: Noctune v0.1 - Debug build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, feature/dynamic-island-build32]
     paths:
       - "app/**"
       - "gradle/**"
