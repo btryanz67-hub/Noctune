@@ -1,5 +1,11 @@
 package fr.spotifeur.presentation.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.content.ComponentName
+
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -161,6 +167,17 @@ private fun CategoryRow(title: String, subtitle: String, icon: ImageVector, onCl
 @Composable
 fun SettingsScreen(model: SpotifeurModel, navController: NavHostController) {
     val settings by model.ui.settings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val overlayAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+    val enabledListeners = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_NOTIFICATION_LISTENERS).orEmpty()
+    val listenerAllowed = enabledListeners.contains(
+        ComponentName(context, fr.spotifeur.dynamicisland.DynamicIslandNotificationListener::class.java).flattenToString()
+    )
+    val islandSubtitle = when {
+        !overlayAllowed -> "Izinkan tampil di atas aplikasi"
+        !listenerAllowed -> "Aktifkan akses notifikasi untuk mendeteksi musik"
+        else -> "Aktif · Kontrol musik dari aplikasi lain"
+    }
     SettingsScaffold(stringResource(R.string.common_settings), navController) {
         SwitchSettingItem(stringResource(R.string.offline_mode_title), stringResource(R.string.offline_mode_description), settings.offlineMode,
             { enabled -> model.ui.updateSettings { it.copy(offlineMode = enabled) } },
@@ -170,6 +187,14 @@ fun SettingsScreen(model: SpotifeurModel, navController: NavHostController) {
         CategoryRow(stringResource(R.string.settings_home_title), stringResource(R.string.settings_home_subtitle), Icons.Rounded.Home) { open("home") }
         CategoryRow(stringResource(R.string.settings_pages_title), stringResource(R.string.settings_pages_subtitle), Icons.Rounded.Tune) { open("pages") }
         CategoryRow(stringResource(R.string.settings_category_playback_title), stringResource(R.string.settings_category_playback_subtitle), Icons.Rounded.MusicNote) { open("playback") }
+        CategoryRow("Dynamic Island", islandSubtitle, Icons.Rounded.GraphicEq) {
+            val intent = if (!overlayAllowed) {
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+            } else {
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            }
+            context.startActivity(intent)
+        }
         CategoryRow(stringResource(R.string.settings_category_behavior_title), stringResource(R.string.settings_category_behavior_subtitle), Icons.Rounded.TouchApp) { open("behavior") }
         CategoryRow(stringResource(R.string.settings_category_equalizer_title), stringResource(R.string.settings_category_equalizer_subtitle), Icons.Rounded.GraphicEq) { navController.navigateSafely(Screen.Equalizer.route) }
         CategoryRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_subtitle), Icons.Rounded.Storage) { open("storage") }
