@@ -26,13 +26,20 @@ android {
         keyPassword = "android"
     }
 
+    buildTypes.getByName("debug") {
+        // Explicitly use the repository's fixed Noctune debug key on every CI build.
+        signingConfig = signingConfigs.getByName("debug")
+    }
+
     defaultConfig {
         // A separate installation keeps the regular account and downloads intact during device tests.
-        applicationId = providers.gradleProperty("spotifeurTestApplicationId").getOrElse("fr.noctune")
+        // Keep this test installation separate from Claude's existing fr.spotifeur app.
+        // Do not override this ID through a Gradle property: all Noctune test APKs must match.
+        applicationId = "fr.noctune"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "1.7.1"
+        versionCode = 27
+        versionName = "1.7.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FDROID", fdroid.toString())
         buildConfigField("boolean", "NATIVE_RUNTIME", nativeRuntime.toString())
