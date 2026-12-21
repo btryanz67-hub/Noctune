@@ -38,7 +38,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -82,7 +81,7 @@ class IslandController(private val context: Context, private val player: Player)
     fun start() {
         player.addListener(listener)
         syncTrack(); syncPlaying()
-        scope.launch { store.settings.distinctUntilChanged().collect { applySettings(it); reconcile() } }
+        scope.launch { store.settings.collect { applySettings(it); reconcile() } }
         // The permission can be granted while the app is away, and the status bar changes without any callback.
         scope.launch {
             while (true) {
