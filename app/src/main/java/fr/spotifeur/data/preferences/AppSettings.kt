@@ -23,6 +23,8 @@ data class AppSettings(
     /** The island goes away when the status bar is hidden (games, full-screen video) and returns with it. */
     val islandHideWithStatusBar: Boolean = true,
     val islandLyrics: Boolean = true,
+    /** Draw the island with the accessibility window type, which sits above heads-up notifications. */
+    val islandAboveNotifications: Boolean = false,
     /** Horizontal shift from the centre, vertical distance from the top of the screen, capsule width and height, all in dp. */
     val islandX: Int = 0,
     val islandY: Int = 8,
@@ -88,7 +90,7 @@ data class AppSettings(
     fun toJson(): JSONObject = JSONObject()
         .put("themeMode", themeMode).put("language", language).put("useSmoothCorners", useSmoothCorners)
         .put("disableBlur", disableBlur).put("fullGlass", fullGlass).put("bigLyrics", bigLyrics)
-        .put("islandEnabled", islandEnabled).put("islandHideWithStatusBar", islandHideWithStatusBar).put("islandLyrics", islandLyrics)
+        .put("islandEnabled", islandEnabled).put("islandHideWithStatusBar", islandHideWithStatusBar).put("islandLyrics", islandLyrics).put("islandAboveNotifications", islandAboveNotifications)
         .put("islandX", islandX).put("islandY", islandY).put("islandWidth", islandWidth).put("islandHeight", islandHeight).put("showScrollbar", showScrollbar).put("playerTheme", playerTheme)
         .put("palette", palette).put("carouselStyle", carouselStyle).put("showPlayerFileInfo", showPlayerFileInfo)
         .put("showQualityInLists", showQualityInLists).put("collagePattern", collagePattern)
@@ -134,6 +136,7 @@ data class AppSettings(
                 islandEnabled = json.optBoolean("islandEnabled", d.islandEnabled),
                 islandHideWithStatusBar = json.optBoolean("islandHideWithStatusBar", d.islandHideWithStatusBar),
                 islandLyrics = json.optBoolean("islandLyrics", d.islandLyrics),
+                islandAboveNotifications = json.optBoolean("islandAboveNotifications", d.islandAboveNotifications),
                 islandX = json.optInt("islandX", d.islandX),
                 islandY = json.optInt("islandY", d.islandY),
                 islandWidth = json.optInt("islandWidth", d.islandWidth),

@@ -754,10 +754,14 @@ private fun IslandSettingsSection(s: AppSettings, update: ((AppSettings) -> AppS
     val context = LocalContext.current
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     var granted by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    var serviceOn by remember { mutableStateOf(fr.noctune.island.IslandAccessibilityService.instance != null) }
     // The permission is granted in the system settings: look again when the user comes back.
     androidx.compose.runtime.DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = android.provider.Settings.canDrawOverlays(context)
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                granted = android.provider.Settings.canDrawOverlays(context)
+                serviceOn = fr.noctune.island.IslandAccessibilityService.instance != null
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -767,6 +771,9 @@ private fun IslandSettingsSection(s: AppSettings, update: ((AppSettings) -> AppS
             android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${context.packageName}"))
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         )
+    }
+    val openAccessibility = {
+        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     SettingsSection(title = stringResource(R.string.settings_island_section), icon = {}) {
         SwitchSettingItem(
@@ -784,6 +791,20 @@ private fun IslandSettingsSection(s: AppSettings, update: ((AppSettings) -> AppS
             )
         }
         if (s.islandEnabled) {
+            SwitchSettingItem(
+                stringResource(R.string.settings_island_above_title), stringResource(R.string.settings_island_above_subtitle), s.islandAboveNotifications,
+                { v -> update { it.copy(islandAboveNotifications = v) }; if (v && !serviceOn) openAccessibility() },
+                leadingIcon = { Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.secondary) },
+            )
+            if (s.islandAboveNotifications && !serviceOn) {
+                ActionSettingsItem(
+                    title = stringResource(R.string.settings_island_a11y_title),
+                    subtitle = stringResource(R.string.settings_island_a11y_subtitle),
+                    icon = { Icon(Icons.Outlined.Style, null, tint = MaterialTheme.colorScheme.secondary) },
+                    primaryActionLabel = stringResource(R.string.settings_island_a11y_action),
+                    onPrimaryAction = openAccessibility,
+                )
+            }
             SwitchSettingItem(stringResource(R.string.settings_island_hide_title), stringResource(R.string.settings_island_hide_subtitle), s.islandHideWithStatusBar, { v -> update { it.copy(islandHideWithStatusBar = v) } }, leadingIcon = { Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_island_lyrics_title), stringResource(R.string.settings_island_lyrics_subtitle), s.islandLyrics, { v -> update { it.copy(islandLyrics = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SliderSettingsItem(

@@ -39,6 +39,12 @@
             android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
         </service>
+        <service android:name="fr.noctune.island.IslandAccessibilityService"
+            android:exported="false" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:label="@string/settings_island_title">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/island_accessibility" />
+        </service>
         <service android:name=".playback.SpotifeurDownloadService"
             android:exported="false" android:foregroundServiceType="dataSync" />
         <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"

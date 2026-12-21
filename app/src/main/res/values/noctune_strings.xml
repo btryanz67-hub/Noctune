@@ -62,4 +62,10 @@
     <string name="settings_island_y">Distance from the top</string>
     <string name="settings_island_width">Capsule width</string>
     <string name="settings_island_height">Capsule height</string>
+    <string name="settings_island_above_title">Show above notifications</string>
+    <string name="settings_island_above_subtitle">Draws the island above the status bar and heads-up notifications so they never cover it. Needs the Noctune Island accessibility service</string>
+    <string name="settings_island_a11y_title">Turn on the accessibility service</string>
+    <string name="settings_island_a11y_subtitle">Find Noctune Island in the list and switch it on. If Android blocks it, open the app info, tap the three dots and choose Allow restricted settings</string>
+    <string name="settings_island_a11y_action">Open settings</string>
+    <string name="island_accessibility_description">Only used to draw the Dynamic Island above other windows. It does not read your screen or what you type.</string>
 </resources>

@@ -62,4 +62,10 @@
     <string name="settings_island_y">Distance du haut</string>
     <string name="settings_island_width">Largeur de la capsule</string>
     <string name="settings_island_height">Hauteur de la capsule</string>
+    <string name="settings_island_above_title">Afficher au-dessus des notifications</string>
+    <string name="settings_island_above_subtitle">Dessine l\'île au-dessus de la barre d\'état et des notifications flottantes pour qu\'elles ne la recouvrent jamais. Nécessite le service d\'accessibilité Noctune Island</string>
+    <string name="settings_island_a11y_title">Activer le service d\'accessibilité</string>
+    <string name="settings_island_a11y_subtitle">Trouvez Noctune Island dans la liste et activez-le. Si Android le bloque, ouvrez les infos de l\'application, touchez les trois points et choisissez Autoriser les paramètres restreints</string>
+    <string name="settings_island_a11y_action">Ouvrir les paramètres</string>
+    <string name="island_accessibility_description">Sert uniquement à dessiner la Dynamic Island au-dessus des autres fenêtres. Elle ne lit pas votre écran ni ce que vous saisissez.</string>
 </resources>

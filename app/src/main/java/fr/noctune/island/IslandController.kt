@@ -53,7 +53,11 @@ import kotlin.math.roundToInt
 class IslandController(private val context: Context, private val player: Player) : IslandActions {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val store = SettingsStore.get(context)
-    private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val appWindows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    /** The window manager the island was added to, to remove it from the same one. */
+    private var hostWindows: WindowManager = appWindows
+    private var probeWindows: WindowManager = appWindows
+    private var hostAboveNotifications = false
     private val density = context.resources.displayMetrics.density
     private val lyricsRepository by lazy { LyricsRepository(context) }
     val state = IslandState()
@@ -190,7 +194,7 @@ class IslandController(private val context: Context, private val player: Player)
     private fun updateShown() {
         val recentlyPaused = state.playing || android.os.SystemClock.elapsedRealtime() - pausedSince < PAUSED_VISIBLE_MS
         val shown = trackId != null && (recentlyPaused || state.expanded) &&
-            (statusBarVisible || !store.settings.value.islandHideWithStatusBar)
+            (statusBarVisible || state.expanded || !store.settings.value.islandHideWithStatusBar)
         if (shown != state.shown) { state.shown = shown; applyWindow() }
     }
 
@@ -214,9 +218,14 @@ class IslandController(private val context: Context, private val player: Player)
 
     /** Adds or removes the windows according to the setting, the permission and whether a song is there. */
     private fun reconcile() {
-        val want = store.settings.value.islandEnabled && canDraw() && trackId != null
-        if (want && host == null) attach() else if (!want && host != null) detach()
+        val above = aboveNotifications()
+        val want = store.settings.value.islandEnabled && (canDraw() || above) && trackId != null
+        if (host != null && (!want || above != hostAboveNotifications)) detach()
+        if (want && host == null) attach()
     }
+
+    /** True when the setting asks for it and the accessibility service is running. */
+    private fun aboveNotifications() = store.settings.value.islandAboveNotifications && IslandAccessibilityService.instance != null
 
     private fun px(dp: Int) = (dp * density).roundToInt()
 
@@ -231,8 +240,10 @@ class IslandController(private val context: Context, private val player: Player)
         val frame = OutsideFrame(context) { state.expanded = false }.apply { addView(compose) }
         host = frame
         windowIsExpanded = false
+        hostAboveNotifications = aboveNotifications()
+        hostWindows = if (hostAboveNotifications) IslandAccessibilityService.instance!!.getSystemService(Context.WINDOW_SERVICE) as WindowManager else appWindows
         try {
-            windows.addView(frame, islandParams())
+            hostWindows.addView(frame, islandParams())
             viewOwner.resume()
             addProbe()
         } catch (_: Exception) {
@@ -243,8 +254,8 @@ class IslandController(private val context: Context, private val player: Player)
     }
 
     private fun detach() {
-        probe?.let { runCatching { windows.removeView(it) } }; probe = null
-        host?.let { runCatching { windows.removeView(it) } }; host = null
+        probe?.let { runCatching { probeWindows.removeView(it) } }; probe = null
+        host?.let { runCatching { hostWindows.removeView(it) } }; host = null
         owner?.destroy(); owner = null
         state.shown = false; state.expanded = false
         statusBarVisible = true
@@ -258,7 +269,8 @@ class IslandController(private val context: Context, private val player: Player)
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
         if (!state.shown) flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        return WindowManager.LayoutParams(px(width), px(height), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, flags, PixelFormat.TRANSLUCENT).apply {
+        val type = if (hostAboveNotifications) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        return WindowManager.LayoutParams(px(width), px(height), type, flags, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = px(settings.islandX)
             y = px(settings.islandY)
@@ -271,7 +283,7 @@ class IslandController(private val context: Context, private val player: Player)
 
     private fun applyWindow() {
         val view = host ?: return
-        runCatching { windows.updateViewLayout(view, islandParams()) }
+        runCatching { hostWindows.updateViewLayout(view, islandParams()) }
     }
 
     /**
@@ -280,8 +292,11 @@ class IslandController(private val context: Context, private val player: Player)
      */
     private fun addProbe() {
         val view = View(context)
+        // The probe keeps the ordinary overlay type when it may (that is the layout the status bar test was written for).
+        val viaApp = canDraw()
+        probeWindows = if (viaApp) appWindows else IslandAccessibilityService.instance?.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
         val params = WindowManager.LayoutParams(
-            1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            1, 1, if (viaApp) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSPARENT,
         ).apply {
@@ -297,7 +312,7 @@ class IslandController(private val context: Context, private val player: Player)
         }
         view.viewTreeObserver.addOnGlobalLayoutListener { checkStatusBar() }
         probe = view
-        runCatching { windows.addView(view, params) }.onFailure { probe = null }
+        runCatching { probeWindows.addView(view, params) }.onFailure { probe = null }
     }
 
     // ---- IslandActions ---------------------------------------------------------------------------------------
