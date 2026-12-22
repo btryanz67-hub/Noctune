@@ -284,6 +284,8 @@
     <string name="settings_keep_playing_title">Continuer la lecture après fermeture</string>
     <string name="settings_language_system">Système par défaut</string>
     <string name="settings_lyrics_screen_section">Écran des paroles</string>
+    <string name="settings_lyrics_glow_title">Lueur des paroles</string>
+    <string name="settings_lyrics_glow_subtitle">Ajouter une douce lueur blanche aux paroles chantées.</string>
     <string name="settings_navbar_corner_title">Rayon des angles de la barre</string>
     <string name="settings_navbar_style_title">Style de la barre de navigation</string>
     <string name="settings_navigation_bar_section">Barre de navigation</string>

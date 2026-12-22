@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +63,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.State
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
@@ -121,6 +126,66 @@ internal fun IslandContent(state: IslandState, actions: IslandActions) {
     }
 }
 
+
+/** Scrolls only overflowing lyrics, with the offset driven by playback time on every Compose frame. */
+@Composable
+private fun IslandScrollingLyric(
+    state: IslandState,
+    text: String,
+    modifier: Modifier,
+    fontSize: Int,
+    maxLines: Int,
+    bold: Boolean = false,
+) {
+    var textWidthPx by remember(text) { mutableFloatStateOf(0f) }
+    var viewportWidthPx by remember { mutableFloatStateOf(0f) }
+    val positionState = rememberUpdatedState(state.positionMs)
+    val startState = rememberUpdatedState(state.lyricLineStartMs)
+    val endState = rememberUpdatedState(state.lyricLineEndMs)
+    val playingState = rememberUpdatedState(state.playing)
+    val progress = remember(text) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(text, state.playing, state.lyricLineStartMs, state.lyricLineEndMs) {
+        var seenPosition = Long.MIN_VALUE
+        var seenAtNanos = 0L
+        while (true) {
+            withFrameNanos { now ->
+                val sample = positionState.value
+                if (sample != seenPosition) { seenPosition = sample; seenAtNanos = now }
+                val estimate = if (playingState.value) sample + minOf((now - seenAtNanos) / 1_000_000L, 300L) else sample
+                val start = startState.value
+                val end = endState.value.coerceAtLeast(start + 1L)
+                progress.floatValue = ((estimate - start).toFloat() / (end - start)).coerceIn(0f, 1f)
+            }
+        }
+    }
+
+    val translation = -(textWidthPx - viewportWidthPx).coerceAtLeast(0f) * progress.floatValue
+    Box(
+        modifier = modifier
+            .onSizeChanged { viewportWidthPx = it.width.toFloat() }
+            .clip(androidx.compose.ui.graphics.RectangleShape),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = fontSize.sp,
+            fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = maxLines,
+            softWrap = maxLines > 1,
+            overflow = TextOverflow.Clip,
+            lineHeight = (fontSize + 3).sp,
+            onTextLayout = { layout ->
+                var widest = 0f
+                for (line in 0 until layout.lineCount) widest = maxOf(widest, layout.getLineRight(line) - layout.getLineLeft(line))
+                textWidthPx = widest
+            },
+            modifier = Modifier.graphicsLayer { translationX = translation },
+        )
+    }
+}
+
 /** What the capsule says: the song, and under it the lyric being sung (or the artist when there is none). */
 @Composable
 private fun Pill(state: IslandState, modifier: Modifier) {
@@ -137,10 +202,11 @@ private fun Pill(state: IslandState, modifier: Modifier) {
             if (twoLines) {
                 val second = if (state.showLyrics && state.lyricLine.isNotBlank()) state.lyricLine else state.artist
                 Crossfade(second, animationSpec = tween(220), label = "second") { text ->
-                    Text(
-                        text, color = if (text == state.artist) Soft else state.accent, fontSize = 10.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, lineHeight = 12.sp, modifier = Modifier.fillMaxWidth(),
-                    )
+                    if (text == state.artist) {
+                        Text(text, color = Soft, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 12.sp, modifier = Modifier.fillMaxWidth())
+                    } else {
+                        IslandScrollingLyric(state, text, Modifier.fillMaxWidth(), fontSize = 10, maxLines = 1)
+                    }
                 }
             }
         }
@@ -170,10 +236,7 @@ private fun Expanded(state: IslandState, actions: IslandActions, modifier: Modif
         if (state.showLyrics) {
             Box(Modifier.fillMaxWidth().height(40.dp).padding(top = 8.dp), contentAlignment = Alignment.CenterStart) {
                 Crossfade(state.lyricLine, animationSpec = tween(240), label = "lyric") { line ->
-                    Text(
-                        line, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
-                        overflow = TextOverflow.Ellipsis, lineHeight = 18.sp,
-                    )
+                    IslandScrollingLyric(state, line, Modifier.fillMaxWidth(), fontSize = 15, maxLines = 2, bold = true)
                 }
             }
         }

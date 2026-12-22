@@ -22,6 +22,8 @@ class IslandState {
     var durationMs by mutableLongStateOf(0L)
     /** The lyric line being sung, empty when there is none. */
     var lyricLine by mutableStateOf("")
+    var lyricLineStartMs by mutableLongStateOf(0L)
+    var lyricLineEndMs by mutableLongStateOf(0L)
     var accent by mutableStateOf(Color.White)
     var showLyrics by mutableStateOf(true)
     /** Sizes in dp. */

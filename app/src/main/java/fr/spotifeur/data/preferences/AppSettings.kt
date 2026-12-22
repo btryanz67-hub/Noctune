@@ -18,6 +18,8 @@ data class AppSettings(
     val fullGlass: Boolean = false,
     /** Large, bold lyrics. */
     val bigLyrics: Boolean = true,
+    /** Soft white glow on the sung portion of lyrics. */
+    val lyricsGlow: Boolean = true,
     /** Dynamic Island: a floating capsule over every app showing the playing song. */
     val islandEnabled: Boolean = false,
     /** The island goes away when the status bar is hidden (games, full-screen video) and returns with it. */
@@ -91,7 +93,7 @@ data class AppSettings(
     val homeLayout: List<ShelfConfig> get() = HomeLayout.decode(homeShelves)
     fun toJson(): JSONObject = JSONObject()
         .put("themeMode", themeMode).put("language", language).put("useSmoothCorners", useSmoothCorners)
-        .put("disableBlur", disableBlur).put("fullGlass", fullGlass).put("bigLyrics", bigLyrics)
+        .put("disableBlur", disableBlur).put("fullGlass", fullGlass).put("bigLyrics", bigLyrics).put("lyricsGlow", lyricsGlow)
         .put("islandEnabled", islandEnabled).put("islandHideWithStatusBar", islandHideWithStatusBar).put("islandLyrics", islandLyrics).put("islandEdgeHandle", islandEdgeHandle).put("islandAboveNotifications", islandAboveNotifications)
         .put("islandX", islandX).put("islandY", islandY).put("islandWidth", islandWidth).put("islandHeight", islandHeight).put("showScrollbar", showScrollbar).put("playerTheme", playerTheme)
         .put("palette", palette).put("carouselStyle", carouselStyle).put("showPlayerFileInfo", showPlayerFileInfo)
@@ -135,6 +137,7 @@ data class AppSettings(
                 disableBlur = json.optBoolean("disableBlur", d.disableBlur),
                 fullGlass = json.optBoolean("fullGlass", d.fullGlass),
                 bigLyrics = json.optBoolean("bigLyrics", d.bigLyrics),
+                lyricsGlow = json.optBoolean("lyricsGlow", d.lyricsGlow),
                 islandEnabled = json.optBoolean("islandEnabled", d.islandEnabled),
                 islandHideWithStatusBar = json.optBoolean("islandHideWithStatusBar", d.islandHideWithStatusBar),
                 islandLyrics = json.optBoolean("islandLyrics", d.islandLyrics),

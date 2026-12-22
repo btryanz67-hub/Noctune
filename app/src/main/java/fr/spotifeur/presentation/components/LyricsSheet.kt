@@ -102,6 +102,7 @@ import androidx.compose.ui.unit.sp
 
 import fr.spotifeur.data.model.SyncedLine
 import fr.spotifeur.data.model.SyncedWord
+import fr.spotifeur.data.preferences.SettingsStore
 import fr.spotifeur.data.repository.LyricsSearchResult
 import fr.spotifeur.presentation.screens.TabAnimation
 import fr.spotifeur.presentation.components.subcomps.FetchLyricsDialog
@@ -322,6 +323,8 @@ fun LyricsSheet(
     }
 
     val context = LocalContext.current
+    val appSettings by remember(context) { SettingsStore.get(context).settings }.collectAsStateWithLifecycle()
+    val lyricsGlow = appSettings.lyricsGlow
 
     // Read lyrics alignment preference internally from DataStore
     val lyricsAlignmentFlow = remember(context) {
@@ -814,6 +817,7 @@ fun LyricsSheet(
                                 lyricsAlignment = lyricsAlignment,
                                 showTranslation = showLyricsTranslation,
                                 showRomanization = showLyricsRomanization,
+                                lyricsGlow = lyricsGlow,
                                 footer = {
                                     if (lyrics?.areFromRemote == true) {
                                         item(key = "provider_text") {
@@ -1241,6 +1245,7 @@ fun SyncedLyricsList(
     lyricsAlignment: String = "left",
     showTranslation: Boolean = true,
     showRomanization: Boolean = true,
+    lyricsGlow: Boolean = true,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     footer: LazyListScope.() -> Unit = {}
@@ -1385,6 +1390,7 @@ fun SyncedLyricsList(
                             lyricsAlignment = lyricsAlignment,
                             showTranslation = showTranslation,
                             showRomanization = showRomanization,
+                            lyricsGlow = lyricsGlow,
                             accentColor = accentColor,
                             style = textStyle,
                             modifier = parallaxModifier
@@ -1438,6 +1444,7 @@ fun LyricLineRow(
     lyricsAlignment: String = "left",
     showTranslation: Boolean = true,
     showRomanization: Boolean = true,
+    lyricsGlow: Boolean = true,
     accentColor: Color,
     style: TextStyle,
     modifier: Modifier = Modifier,
@@ -1476,22 +1483,19 @@ fun LyricLineRow(
     )
 
     // Animated mode: fisheye scaling + alpha based on distance from current line
-    val targetScale = if (useAnimatedLyrics) when (distanceFromCurrent) {
-        0 -> if (immersiveMode) 1.02f else 1.1f; 1 -> 0.95f; else -> 0.85f
-    } else 1f
+    // Draw-only scale keeps font metrics and line wrapping stable.
+    val targetScale = if (distanceFromCurrent == 0) 1.15f else 1f
     val targetPadding = if (useAnimatedLyrics) when (distanceFromCurrent) {
         0 -> 32.dp; 1 -> 16.dp; else -> 8.dp
     } else 12.dp
-    val targetAlpha = if (useAnimatedLyrics) when (distanceFromCurrent) {
-        0 -> 1.0f; 1 -> 0.6f; else -> 0.3f
-    } else 1f
+    val targetAlpha = if (distanceFromCurrent == 0) 1f else if (useAnimatedLyrics) 0.72f else 0.82f
 
     val scale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = if (useAnimatedLyrics) spring(
-            stiffness = Spring.StiffnessVeryLow,
+        animationSpec = spring(
+            stiffness = Spring.StiffnessMediumLow,
             dampingRatio = Spring.DampingRatioMediumBouncy
-        ) else tween(durationMillis = 200),
+        ),
         label = "lineScale"
     )
     val verticalPadding by animateDpAsState(
@@ -1523,14 +1527,15 @@ fun LyricLineRow(
     )
 
     // Animated mode: apply graphicsLayer for scale/alpha transforms
+    val widthSafeModifier = if (distanceFromCurrent == 0) modifier.padding(horizontal = 8.dp) else modifier
     val baseModifier = if (useAnimatedLyrics && !immersiveMode) {
         when (lyricsAlignment) {
-            "center" -> modifier.padding(horizontal = 36.dp)
-            "right" -> modifier.padding(start = 36.dp)
-            else -> modifier.padding(end = 36.dp)
+            "center" -> widthSafeModifier.padding(horizontal = 36.dp)
+            "right" -> widthSafeModifier.padding(start = 36.dp)
+            else -> widthSafeModifier.padding(end = 36.dp)
         }
     } else {
-        modifier
+        widthSafeModifier
     }
     val animatedModifier = if (useAnimatedLyrics) {
         baseModifier
@@ -1603,7 +1608,8 @@ fun LyricLineRow(
                 Text(
                     text = sanitizedLine,
                     style = style,
-                    color = lineColor,
+                    style = if (lyricsGlow && isCurrentLine) style.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.White, blurRadius = 14f)) else style,
+                    color = if (lyricsGlow && isCurrentLine) Color.White else lineColor,
                     fontWeight = if (isCurrentLine) FontWeight.Bold else FontWeight.Normal,
                     textAlign = textAlign
                 )
@@ -1669,8 +1675,9 @@ fun LyricLineRow(
                                 position = if (isCurrentLine && wordIndex == highlightedWordIndex) position else 0L,
                                 isHighlighted = isCurrentLine && wordIndex == highlightedWordIndex,
                                 useAnimatedLyrics = useAnimatedLyrics,
+                                lyricsGlow = lyricsGlow,
                                 style = style,
-                                highlightedColor = accentColor,
+                                highlightedColor = if (lyricsGlow) Color.White else accentColor,
                                 unhighlightedColor = unhighlightedColor
                             )
                         }
@@ -1714,6 +1721,7 @@ fun LyricWordSpan(
     isPast: Boolean,
     position: Long,
     useAnimatedLyrics: Boolean = false,
+    lyricsGlow: Boolean = true,
     style: TextStyle,
     highlightedColor: Color,
     unhighlightedColor: Color,
@@ -1785,7 +1793,7 @@ fun LyricWordSpan(
         )
         Text(
             text = word.word,
-            style = style,
+            style = if (lyricsGlow) style.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.White, blurRadius = 12f)) else style,
             color = highlightedColor,
             fontWeight = FontWeight.Bold,
             modifier = Modifier

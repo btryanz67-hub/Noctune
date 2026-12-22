@@ -130,6 +130,8 @@ class IslandController(private val context: Context, private val player: Player)
             trackId = item?.mediaId
             lyrics = null
             state.lyricLine = ""
+            state.lyricLineStartMs = 0L
+            state.lyricLineEndMs = 0L
             item?.let(::loadExtras)
         }
         if (item != null) {
@@ -207,7 +209,10 @@ class IslandController(private val context: Context, private val player: Player)
             val lines = lyrics?.synced
             state.lyricLine = if (lines.isNullOrEmpty()) "" else {
                 val index = resolveCurrentLineIndex(lines, state.positionMs)
-                lines.getOrNull(index)?.line.orEmpty().trim()
+                val current = lines.getOrNull(index)
+                state.lyricLineStartMs = current?.time?.toLong() ?: 0L
+                state.lyricLineEndMs = lines.getOrNull(index + 1)?.time?.toLong() ?: (state.lyricLineStartMs + 4000L)
+                current?.line.orEmpty().trim()
             }
         }
     }
