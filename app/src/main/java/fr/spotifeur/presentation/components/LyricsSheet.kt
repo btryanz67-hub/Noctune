@@ -1607,7 +1607,6 @@ fun LyricLineRow(
                 )
                 Text(
                     text = sanitizedLine,
-                    style = style,
                     style = if (lyricsGlow && isCurrentLine) style.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.White, blurRadius = 14f)) else style,
                     color = if (lyricsGlow && isCurrentLine) Color.White else lineColor,
                     fontWeight = if (isCurrentLine) FontWeight.Bold else FontWeight.Normal,
