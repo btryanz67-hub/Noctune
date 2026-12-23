@@ -35,6 +35,7 @@ import fr.spotifeur.data.SpotifyRadio
 import fr.spotifeur.playback.SpotifyPlayer
 import fr.spotifeur.data.SessionVault
 import fr.spotifeur.data.Music
+import fr.spotifeur.data.model.toSong
 import fr.spotifeur.data.SpotifyFailure
 import fr.spotifeur.data.BackgroundRequests
 import fr.spotifeur.data.SpotifySearch
@@ -117,6 +118,12 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     val listeningHistory = fr.spotifeur.data.ListeningHistoryStore(app)
     val listeningTime = fr.spotifeur.data.ListeningTimeStore(app)
     private val listeningTimer = fr.spotifeur.data.ListeningTimer(listeningTime)
+    val aiDjConfig = fr.noctune.ai.AiDjConfig(app)
+    val aiDj by lazy {
+        fr.noctune.ai.AiDj(viewModelScope, aiDjConfig, player, listeningHistory, listeningTime) { tracks ->
+            ui.playSongs(tracks.map { it.toSong() }, tracks.first().toSong(), "AI DJ")
+        }
+    }
     val localPlaylists = localPlaylistStore.playlists
     fun refreshLocalTracks() { viewModelScope.launch { mutableLocalTracks.value = localLibrary.load() } }
     val pinnedStoreForBackup get() = pinnedStore

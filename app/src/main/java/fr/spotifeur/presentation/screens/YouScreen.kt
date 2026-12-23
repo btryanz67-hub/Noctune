@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
@@ -30,6 +31,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +58,8 @@ import fr.spotifeur.presentation.navigation.navigateSafely
 fun YouScreen(model: SpotifeurModel, navController: NavHostController, paddingValues: PaddingValues) {
     val google by model.youTubeAccount.collectAsStateWithLifecycle()
     val discovery by model.discovery.collectAsStateWithLifecycle()
+    var aiDjOpen by remember { mutableStateOf(false) }
+    if (aiDjOpen) fr.noctune.ai.AiDjSheet(model.aiDj, model.aiDjConfig) { aiDjOpen = false }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -70,6 +76,8 @@ fun YouScreen(model: SpotifeurModel, navController: NavHostController, paddingVa
             fontWeight = FontWeight.ExtraBold,
         )
         YouGroup {
+            YouRow(Icons.Rounded.AutoAwesome, stringResource(R.string.ai_dj_title)) { aiDjOpen = true }
+            HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             YouRow(Icons.Rounded.History, stringResource(R.string.history_title)) { navController.navigateSafely(Screen.History.route) }
             HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             YouRow(Icons.Rounded.GraphicEq, stringResource(R.string.settings_category_equalizer_title)) { navController.navigateSafely(Screen.Equalizer.route) }
