@@ -34,6 +34,10 @@ data class AppSettings(
     val islandY: Int = 8,
     val islandWidth: Int = 190,
     val islandHeight: Int = 36,
+    /** Island look: 0 black, 1 song colour, 2 liquid glass tinted by the song. */
+    val islandStyle: Int = 1,
+    /** Opacity of the glass look, 30..95 percent. */
+    val islandGlassOpacity: Int = 70,
     val showScrollbar: Boolean = true,
     val playerTheme: String = ThemePreference.ALBUM_ART,
     val palette: String = AlbumArtPaletteStyle.default.storageKey,
@@ -95,7 +99,7 @@ data class AppSettings(
         .put("themeMode", themeMode).put("language", language).put("useSmoothCorners", useSmoothCorners)
         .put("disableBlur", disableBlur).put("fullGlass", fullGlass).put("bigLyrics", bigLyrics).put("lyricsGlowStrength", lyricsGlowStrength)
         .put("islandEnabled", islandEnabled).put("islandHideWithStatusBar", islandHideWithStatusBar).put("islandLyrics", islandLyrics).put("islandEdgeHandle", islandEdgeHandle).put("islandAboveNotifications", islandAboveNotifications)
-        .put("islandX", islandX).put("islandY", islandY).put("islandWidth", islandWidth).put("islandHeight", islandHeight).put("showScrollbar", showScrollbar).put("playerTheme", playerTheme)
+        .put("islandX", islandX).put("islandY", islandY).put("islandWidth", islandWidth).put("islandHeight", islandHeight).put("islandStyle", islandStyle).put("islandGlassOpacity", islandGlassOpacity).put("showScrollbar", showScrollbar).put("playerTheme", playerTheme)
         .put("palette", palette).put("carouselStyle", carouselStyle).put("showPlayerFileInfo", showPlayerFileInfo)
         .put("showQualityInLists", showQualityInLists).put("collagePattern", collagePattern)
         .put("collageAutoRotate", collageAutoRotate).put("navBarStyle", navBarStyle).put("navBarCompact", navBarCompact)
@@ -147,6 +151,8 @@ data class AppSettings(
                 islandY = json.optInt("islandY", d.islandY),
                 islandWidth = json.optInt("islandWidth", d.islandWidth),
                 islandHeight = json.optInt("islandHeight", d.islandHeight),
+                islandStyle = json.optInt("islandStyle", d.islandStyle).coerceIn(0, 2),
+                islandGlassOpacity = json.optInt("islandGlassOpacity", d.islandGlassOpacity).coerceIn(30, 95),
                 showScrollbar = json.optBoolean("showScrollbar", d.showScrollbar),
                 playerTheme = json.optString("playerTheme", d.playerTheme),
                 palette = json.optString("palette", d.palette),

@@ -62,6 +62,11 @@
     <string name="settings_island_y">Distance from the top</string>
     <string name="settings_island_width">Capsule width</string>
     <string name="settings_island_height">Capsule height</string>
+    <string name="settings_island_style">Island look</string>
+    <string name="settings_island_style_black">Black</string>
+    <string name="settings_island_style_color">Song colour</string>
+    <string name="settings_island_style_glass">Glass</string>
+    <string name="settings_island_glass_opacity">Glass opacity</string>
     <string name="settings_island_above_title">Show above notifications</string>
     <string name="settings_island_above_subtitle">Draws the island above the status bar and heads-up notifications so they never cover it. Needs the Noctune Island accessibility service</string>
     <string name="settings_island_a11y_title">Turn on the accessibility service</string>

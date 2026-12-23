@@ -64,6 +64,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -818,6 +819,32 @@ private fun IslandSettingsSection(s: AppSettings, update: ((AppSettings) -> AppS
                 SwitchSettingItem(stringResource(R.string.settings_island_handle_title), stringResource(R.string.settings_island_handle_subtitle), s.islandEdgeHandle, { v -> update { it.copy(islandEdgeHandle = v) } }, leadingIcon = { Icon(Icons.Rounded.UnfoldMore, null, tint = MaterialTheme.colorScheme.secondary) })
             }
             SwitchSettingItem(stringResource(R.string.settings_island_lyrics_title), stringResource(R.string.settings_island_lyrics_subtitle), s.islandLyrics, { v -> update { it.copy(islandLyrics = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
+            Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(stringResource(R.string.settings_island_style), style = MaterialTheme.typography.bodyLarge)
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            0 to R.string.settings_island_style_black,
+                            1 to R.string.settings_island_style_color,
+                            2 to R.string.settings_island_style_glass,
+                        ).forEach { (value, label) ->
+                            FilterChip(
+                                selected = s.islandStyle == value,
+                                onClick = { update { it.copy(islandStyle = value) } },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
+                }
+            }
+            if (s.islandStyle == 2) {
+                SliderSettingsItem(
+                    label = stringResource(R.string.settings_island_glass_opacity),
+                    value = s.islandGlassOpacity.toFloat(), valueRange = 30f..95f, steps = 0,
+                    onValueChange = { v -> update { it.copy(islandGlassOpacity = v.toInt()) } },
+                    valueText = { "${it.toInt()}%" },
+                )
+            }
             SliderSettingsItem(
                 label = stringResource(R.string.settings_island_x),
                 value = s.islandX.toFloat(), valueRange = -150f..150f, steps = 0,

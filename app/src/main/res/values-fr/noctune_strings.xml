@@ -62,6 +62,11 @@
     <string name="settings_island_y">Distance du haut</string>
     <string name="settings_island_width">Largeur de la capsule</string>
     <string name="settings_island_height">Hauteur de la capsule</string>
+    <string name="settings_island_style">Style de l\'île</string>
+    <string name="settings_island_style_black">Noir</string>
+    <string name="settings_island_style_color">Couleur du morceau</string>
+    <string name="settings_island_style_glass">Verre</string>
+    <string name="settings_island_glass_opacity">Opacité du verre</string>
     <string name="settings_island_above_title">Afficher au-dessus des notifications</string>
     <string name="settings_island_above_subtitle">Dessine l\'île au-dessus de la barre d\'état et des notifications flottantes pour qu\'elles ne la recouvrent jamais. Nécessite le service d\'accessibilité Noctune Island</string>
     <string name="settings_island_a11y_title">Activer le service d\'accessibilité</string>

@@ -164,17 +164,20 @@ class IslandController(private val context: Context, private val player: Player)
         accentJob?.cancel()
         accentJob = scope.launch {
             state.accent = Color.White
+            state.tint = Color.Black
             val url = item.mediaMetadata.artworkUri?.toString() ?: return@launch
             val result = runCatching {
                 context.imageLoader.execute(ImageRequest.Builder(context).data(url).size(96).allowHardware(false).build())
             }.getOrNull()
             val bitmap = (result?.drawable as? BitmapDrawable)?.bitmap ?: return@launch
             val swatch = Palette.from(bitmap).generate().let { it.vibrantSwatch ?: it.dominantSwatch } ?: return@launch
-            // The capsule is black: a dark cover colour would vanish on it.
+            // The accent sits on the dark capsule: a dark cover colour would vanish on it.
             var rgb = swatch.rgb
             val hsl = FloatArray(3).also { ColorUtils.colorToHSL(rgb, it) }
+            // The tint is the background: dark enough for white text, saturated enough to read as the song's colour.
+            val tintHsl = hsl.copyOf().also { it[1] = it[1].coerceIn(0.35f, 0.9f); it[2] = it[2].coerceIn(0.2f, 0.34f) }
             if (hsl[2] < 0.6f) { hsl[2] = 0.6f; rgb = ColorUtils.HSLToColor(hsl) }
-            if (trackId == id) state.accent = Color(rgb)
+            if (trackId == id) { state.accent = Color(rgb); state.tint = Color(ColorUtils.HSLToColor(tintHsl)) }
         }
         lyricsJob?.cancel()
         lyricsJob = scope.launch {
@@ -263,6 +266,8 @@ class IslandController(private val context: Context, private val player: Player)
         state.pillWidth = settings.islandWidth
         state.pillHeight = settings.islandHeight
         state.showLyrics = settings.islandLyrics
+        state.style = settings.islandStyle
+        state.glassOpacity = settings.islandGlassOpacity / 100f
         removeHandle() // re-added at the right place by the next update
         val screenWidthDp = (context.resources.displayMetrics.widthPixels / density).toInt()
         state.expandedWidth = EXPANDED_WIDTH.coerceAtMost(screenWidthDp - 16).coerceAtLeast(settings.islandWidth)

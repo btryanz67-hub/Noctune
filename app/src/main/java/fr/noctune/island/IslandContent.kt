@@ -56,6 +56,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.border
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -76,7 +82,44 @@ private val Soft = Color(0xB3FFFFFF)
 private const val AUTO_COLLAPSE_MS = 8000L
 private const val WINDOW_SHRINK_DELAY_MS = 520L
 
-/** The Dynamic Island: a black capsule that grows into a player card, springing between the two. */
+/**
+ * The island's skin. 0: black. 1: the song's colour as a soft gradient. 2: liquid glass, a translucent tinted body with a
+ * bright rim, a sheen on the top half and, while the card is open, a highlight drifting across it.
+ * An overlay window cannot blur or refract what is behind it, so the glass is drawn, not computed.
+ */
+@Composable
+private fun Modifier.islandSurface(style: Int, tint: Color, glassOpacity: Float, shape: Shape, expanded: Boolean): Modifier = when (style) {
+    0 -> clip(shape).background(Ink)
+    1 -> clip(shape)
+        .background(Brush.linearGradient(listOf(lerp(tint, Color.White, 0.08f), lerp(tint, Color.Black, 0.6f), Ink)))
+        .border(1.dp, tint.copy(alpha = 0.55f).let { lerp(it, Color.White, 0.25f) }.copy(alpha = 0.45f), shape)
+    else -> {
+        val drift = if (expanded) {
+            val t = rememberInfiniteTransition(label = "sheen")
+            val v by t.animateFloat(0f, 1f, infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart), label = "sheenX")
+            v
+        } else 0.5f
+        clip(shape)
+            .background(Ink.copy(alpha = glassOpacity * 0.55f))
+            .background(Brush.linearGradient(listOf(tint.copy(alpha = glassOpacity), lerp(tint, Color.Black, 0.5f).copy(alpha = glassOpacity))))
+            .drawWithContent {
+                drawContent()
+                // Sheen: light on the upper half, fading downward.
+                drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.20f), 0.5f to Color.White.copy(alpha = 0.04f), 1f to Color.Transparent))
+                // Highlight band that slides across the glass.
+                val bandX = size.width * (-0.4f + 1.8f * drift)
+                drawRect(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, Color.White.copy(alpha = if (expanded) 0.10f else 0f), Color.Transparent),
+                        startX = bandX - size.width * 0.25f, endX = bandX + size.width * 0.25f,
+                    ),
+                )
+            }
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.75f), Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.30f))), shape)
+    }
+}
+
+/** The Dynamic Island: a capsule that grows into a player card, springing between the two. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun IslandContent(state: IslandState, actions: IslandActions) {
@@ -103,8 +146,10 @@ internal fun IslandContent(state: IslandState, actions: IslandActions) {
             val width by animateDpAsState(if (expanded) state.expandedWidth.dp else state.pillWidth.dp, spec, label = "w")
             val height by animateDpAsState(if (expanded) state.expandedHeight.dp else state.pillHeight.dp, spec, label = "h")
             val radius by animateDpAsState(if (expanded) 32.dp else (state.pillHeight / 2f).dp, spec, label = "r")
+            val shape = RoundedCornerShape(radius)
+            val tint by animateColorAsState(state.tint, tween(600), label = "tint")
             Box(
-                Modifier.size(width, height).clip(RoundedCornerShape(radius)).background(Ink),
+                Modifier.size(width, height).islandSurface(state.style, tint, state.glassOpacity, shape, expanded),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Crossfade(targetState = expanded, animationSpec = tween(180), label = "island") { open ->

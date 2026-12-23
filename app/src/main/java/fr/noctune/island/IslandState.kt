@@ -2,6 +2,7 @@ package fr.noctune.island
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,11 @@ class IslandState {
     var lyricLineStartMs by mutableLongStateOf(0L)
     var lyricLineEndMs by mutableLongStateOf(0L)
     var accent by mutableStateOf(Color.White)
+    /** The cover colour as a dark tone, for backgrounds. */
+    var tint by mutableStateOf(Color.Black)
+    /** 0 black, 1 song colour, 2 glass. */
+    var style by mutableIntStateOf(1)
+    var glassOpacity by mutableFloatStateOf(0.7f)
     var showLyrics by mutableStateOf(true)
     /** Sizes in dp. */
     var pillWidth by mutableIntStateOf(190)
