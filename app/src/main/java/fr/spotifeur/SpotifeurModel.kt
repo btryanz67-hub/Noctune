@@ -115,6 +115,8 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     val localTracks = mutableLocalTracks.asStateFlow()
     val localPlaylistStore = LocalPlaylistStore(app)
     val listeningHistory = fr.spotifeur.data.ListeningHistoryStore(app)
+    val listeningTime = fr.spotifeur.data.ListeningTimeStore(app)
+    private val listeningTimer = fr.spotifeur.data.ListeningTimer(listeningTime)
     val localPlaylists = localPlaylistStore.playlists
     fun refreshLocalTracks() { viewModelScope.launch { mutableLocalTracks.value = localLibrary.load() } }
     val pinnedStoreForBackup get() = pinnedStore
@@ -554,8 +556,10 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // One history entry each time a queue position starts playing.
             var counted: String? = null
+            withContext(Dispatchers.IO) { listeningTime.load() }
             player.state.collect { playback ->
                 val track = playback.track
+                listeningTimer.update(if (playback.playing) track?.id else null)
                 val position = track?.let { "${playback.index}:${it.id}" }
                 if (position == null) counted = null
                 else if (playback.playing && position != counted) {
@@ -566,6 +570,10 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
                     mutableRecent.update { (listOf(track) + it.filterNot { previous -> previous.id == track.id }).take(12) }
                 }
             }
+        }
+        viewModelScope.launch {
+            // The time listened is saved every so often while something plays.
+            while (true) { delay(20_000); withContext(Dispatchers.IO) { listeningTimer.tick() } }
         }
         viewModelScope.launch {
             var wasOnline = online.value

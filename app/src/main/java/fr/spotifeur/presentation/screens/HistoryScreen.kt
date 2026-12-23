@@ -65,6 +65,7 @@ import java.time.format.FormatStyle
 internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostController) {
     val ui = model.ui
     val local by model.listeningHistory.entries.collectAsStateWithLifecycle()
+    val listened by model.listeningTime.totals.collectAsStateWithLifecycle()
     val saved by model.favorites.collectAsStateWithLifecycle()
     val stable by ui.stablePlayerState.collectAsStateWithLifecycle()
     var entries by remember { mutableStateOf<List<HistoryEntry>?>(null) }
@@ -82,16 +83,15 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
     }
     var view by rememberSaveable { mutableIntStateOf(VIEW_TIMELINE) }
     val timeline = entries.orEmpty()
-    // The tracks with how many times they were played and how long that adds up to: plays x track length, since a
-    // play is recorded when it starts and not how far it went.
-    val stats = remember(timeline, view) {
+    // The tracks with how many times they were played and how long they were really listened to (the time the
+    // player was playing, counted from the version that added it on).
+    val stats = remember(timeline, listened, view) {
         timeline.groupBy { it.track.id }.values.map { plays ->
-            val track = plays.first().track
-            TrackStat(track, plays.size, plays.size * (track.durationMs.takeIf { it > 0 }?.toLong() ?: DEFAULT_PLAY_MS))
-        }.sortedWith(
-            if (view == VIEW_MINUTES) compareByDescending<TrackStat> { it.listenedMs }.thenByDescending { it.plays }
-            else compareByDescending<TrackStat> { it.plays }.thenByDescending { it.listenedMs },
-        )
+            TrackStat(plays.first().track, plays.size, listened[plays.first().track.id] ?: 0L)
+        }.let { all ->
+            if (view == VIEW_MINUTES) all.filter { it.listenedMs > 0 }.sortedByDescending { it.listenedMs }
+            else all.sortedWith(compareByDescending<TrackStat> { it.plays }.thenByDescending { it.listenedMs })
+        }
     }
     val list = if (view == VIEW_TIMELINE) timeline else emptyList()
     val songs = remember(timeline, stats, view, saved) {
@@ -151,7 +151,7 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
                 ) {
                     item(key = "history_summary") {
                         Text(
-                            stringResource(R.string.history_summary, timeline.size, formatListened(stats.sumOf { it.listenedMs })),
+                            stringResource(R.string.history_summary, timeline.size, formatListened(listened.values.sum())),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
                         )
@@ -223,7 +223,7 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
         onDismissRequest = { clearing = false },
         title = { Text(stringResource(R.string.history_clear)) },
         text = { Text(stringResource(R.string.history_clear_message)) },
-        confirmButton = { TextButton(onClick = { clearing = false; scope.launch(kotlinx.coroutines.Dispatchers.IO) { model.listeningHistory.clear() } }) { Text(stringResource(R.string.history_clear_confirm)) } },
+        confirmButton = { TextButton(onClick = { clearing = false; scope.launch(kotlinx.coroutines.Dispatchers.IO) { model.listeningHistory.clear(); model.listeningTime.clear() } }) { Text(stringResource(R.string.history_clear_confirm)) } },
         dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
@@ -232,7 +232,6 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
 private const val VIEW_TIMELINE = 0
 private const val VIEW_PLAYS = 1
 private const val VIEW_MINUTES = 2
-private const val DEFAULT_PLAY_MS = 3 * 60_000L
 
 private class TrackStat(val track: fr.spotifeur.data.Music, val plays: Int, val listenedMs: Long)
 
@@ -240,6 +239,7 @@ private class TrackStat(val track: fr.spotifeur.data.Music, val plays: Int, val 
 @Composable
 private fun formatListened(ms: Long): String {
     val minutes = ms / 60_000
+    if (ms < 60_000) return stringResource(R.string.history_stat_under_minute)
     return if (minutes < 60) stringResource(R.string.history_stat_minutes, minutes.toInt())
     else stringResource(R.string.history_stat_hours, (minutes / 60).toInt(), (minutes % 60).toInt())
 }

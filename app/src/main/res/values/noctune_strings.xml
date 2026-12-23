@@ -51,9 +51,10 @@
     <string name="history_view_plays">Most played</string>
     <string name="history_view_minutes">Minutes</string>
     <string name="history_stat_plays">%d×</string>
+    <string name="history_stat_under_minute">&lt;1 min</string>
     <string name="history_stat_minutes">%d min</string>
     <string name="history_stat_hours">%1$d h %2$02d min</string>
-    <string name="history_summary">%1$d plays · about %2$s listened</string>
+    <string name="history_summary">%1$d plays · %2$s listened</string>
     <string name="home_genres">Genres</string>
     <string name="genre_electronic">Electronic</string>
     <string name="genre_kpop">K-pop</string>
