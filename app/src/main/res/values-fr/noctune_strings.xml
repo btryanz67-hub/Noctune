@@ -47,6 +47,23 @@
     <string name="genre_dangdut">Dangdut</string>
     <string name="genre_jazz">Jazz</string>
     <string name="genre_religious">Religieux</string>
+    <string name="home_genres">Genres</string>
+    <string name="genre_electronic">Électro</string>
+    <string name="genre_kpop">K-pop</string>
+    <string name="genre_jpop">J-pop</string>
+    <string name="genre_latin">Latino</string>
+    <string name="genre_country">Country</string>
+    <string name="genre_metal">Metal</string>
+    <string name="genre_lofi">Lo-fi</string>
+    <string name="genre_classical">Classique</string>
+    <string name="genre_reggae">Reggae</string>
+    <string name="home_tab_for_you">Pour vous</string>
+    <string name="home_tab_trending">Tendances</string>
+    <string name="trending_worldwide">Monde</string>
+    <string name="trending_indonesia">Indonésie</string>
+    <string name="trending_play_all">Tout lire</string>
+    <string name="genre_refresh">Actualiser</string>
+    <string name="home_see_all_trending">Tout voir</string>
     <!-- Dynamic Island -->
     <string name="settings_island_section">Dynamic Island</string>
     <string name="settings_island_title">Dynamic Island</string>

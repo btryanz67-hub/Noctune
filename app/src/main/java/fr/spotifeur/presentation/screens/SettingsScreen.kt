@@ -636,6 +636,7 @@ private fun shelfName(shelf: fr.spotifeur.data.preferences.HomeShelf): String = 
     fr.spotifeur.data.preferences.HomeShelf.YOUTUBE_HOME -> R.string.home_youtube_home
     fr.spotifeur.data.preferences.HomeShelf.TRENDING -> R.string.home_trending
     fr.spotifeur.data.preferences.HomeShelf.INDONESIA -> R.string.home_indonesia
+    fr.spotifeur.data.preferences.HomeShelf.GENRES -> R.string.home_genres
     fr.spotifeur.data.preferences.HomeShelf.RECENT -> R.string.home_recent
     fr.spotifeur.data.preferences.HomeShelf.DOWNLOADS -> R.string.home_downloads
     fr.spotifeur.data.preferences.HomeShelf.LIKED -> R.string.liked_title

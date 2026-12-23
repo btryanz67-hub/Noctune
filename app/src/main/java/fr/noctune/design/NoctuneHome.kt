@@ -75,16 +75,34 @@ enum class IndonesiaGenre(val labelRes: Int, val query: String) {
     RELIGIOUS(R.string.genre_religious, "lagu religi islami populer"),
 }
 
+/** Worldwide genres of the Home genre shelf. [query] is the YouTube Music search (the worldwide charts for [TOP]). */
+enum class WorldGenre(val labelRes: Int, val query: String) {
+    TOP(R.string.genre_popular, "top hits this week"),
+    POP(R.string.genre_pop, "pop hits"),
+    ROCK(R.string.genre_rock, "rock hits"),
+    HIPHOP(R.string.genre_hiphop, "hip hop rap hits"),
+    RNB(R.string.genre_rnb, "r&b soul hits"),
+    ELECTRONIC(R.string.genre_electronic, "electronic dance edm hits"),
+    KPOP(R.string.genre_kpop, "k-pop hits"),
+    JPOP(R.string.genre_jpop, "j-pop anime songs"),
+    LATIN(R.string.genre_latin, "latin reggaeton hits"),
+    COUNTRY(R.string.genre_country, "country hits"),
+    METAL(R.string.genre_metal, "metal songs"),
+    LOFI(R.string.genre_lofi, "lofi chill beats"),
+    CLASSICAL(R.string.genre_classical, "classical music"),
+    REGGAE(R.string.genre_reggae, "reggae songs"),
+}
+
 /** A row of genre pills: the chosen one is filled, tapping another switches the list below it. */
 @Composable
-fun NoctuneGenreChips(selected: IndonesiaGenre, onPick: (IndonesiaGenre) -> Unit, modifier: Modifier = Modifier) {
+fun NoctuneGenreChips(genres: List<GenreSpec>, selectedKey: String, onPick: (GenreSpec) -> Unit, modifier: Modifier = Modifier) {
     LazyRow(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(IndonesiaGenre.entries, key = { it.name }) { genre ->
-            val chosen = genre == selected
+        items(genres, key = { it.key }) { genre ->
+            val chosen = genre.key == selectedKey
             Box(
                 Modifier
                     .clip(CircleShape)

@@ -4,6 +4,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.stickyHeader
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -81,7 +84,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
-import fr.noctune.design.IndonesiaGenre
+import fr.noctune.design.GenreSpec
+import fr.noctune.design.mixedGenreSpecs
 import fr.noctune.design.NoctuneGreeting
 import fr.noctune.design.NoctuneGenreChips
 import fr.noctune.design.NoctuneMood
@@ -124,7 +128,7 @@ private const val COLLAGE_MINIMUM = 3
  * The home canvas, with generated mixes and statistics replaced by what this app is
  * for: the items pinned on this device first, then the Spotify library.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingValues: PaddingValues) {
     val ui = model.ui
@@ -136,8 +140,15 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val youTubePlaylists by model.youTubePlaylists.collectAsStateWithLifecycle()
     val youTubeHome by model.youTubeHome.collectAsStateWithLifecycle()
     val trending by model.trending.collectAsStateWithLifecycle()
-    val indonesia by model.indonesiaSongs.collectAsStateWithLifecycle()
-    val indonesiaGenre by model.indonesiaGenre.collectAsStateWithLifecycle()
+    val trendingIndonesia by model.trendingIndonesia.collectAsStateWithLifecycle()
+    val indonesia by model.indonesiaFeed.songs.collectAsStateWithLifecycle()
+    val indonesiaGenre by model.indonesiaFeed.selected.collectAsStateWithLifecycle()
+    val indonesiaLoading by model.indonesiaFeed.loading.collectAsStateWithLifecycle()
+    val world by model.worldFeed.songs.collectAsStateWithLifecycle()
+    val worldGenre by model.worldFeed.selected.collectAsStateWithLifecycle()
+    val worldLoading by model.worldFeed.loading.collectAsStateWithLifecycle()
+    var homeTab by rememberSaveable { mutableIntStateOf(0) }
+    var trendingRegion by rememberSaveable { mutableIntStateOf(0) }
     val localBadge = stringResource(R.string.badge_local)
     val playlistsTitle = stringResource(R.string.home_playlists)
     val albumsTitle = stringResource(R.string.home_albums)
@@ -149,6 +160,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
         HomeShelf.YOUTUBE_HOME to stringResource(R.string.home_youtube_home),
         HomeShelf.TRENDING to stringResource(R.string.home_trending),
         HomeShelf.INDONESIA to stringResource(R.string.home_indonesia),
+        HomeShelf.GENRES to stringResource(R.string.home_genres),
         HomeShelf.RECENT to stringResource(R.string.home_recent),
         HomeShelf.MULTI_SERVICE to stringResource(R.string.home_multi_service),
         HomeShelf.SPOTIFY_PLAYLISTS to stringResource(R.string.home_spotify_playlists),
@@ -206,7 +218,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
         ) { innerPadding ->
             PullToRefreshBox(
                 isRefreshing = library.loading && content != null,
-                onRefresh = { model.refreshLibrary(); genrePacks.refreshAll() },
+                onRefresh = { model.refreshLibrary(); genrePacks.refreshAll(); model.refreshTrending(force = true) },
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
             ) {
                 LazyColumn(
@@ -218,6 +230,22 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                     ),
                     verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
+                    stickyHeader(key = "home_tabs", contentType = "home_tabs") {
+                        HomeTabs(homeTab) { tab -> homeTab = tab; scope.launch { listState.scrollToItem(0) } }
+                    }
+                    if (homeTab == 1) {
+                        trendingTab(
+                            songs = if (trendingRegion == 0) trending else trendingIndonesia,
+                            region = trendingRegion,
+                            onRegion = { trendingRegion = it },
+                            onRefresh = { model.refreshTrending(force = true) },
+                            ui = ui,
+                            title = stringResource(R.string.home_trending),
+                            onLongPress = showOptions,
+                            open = open,
+                        )
+                        return@LazyColumn
+                    }
                     item(key = "noctune_greeting", contentType = "greeting") { NoctuneGreeting() }
                     item(key = "noctune_moods", contentType = "moods") { NoctuneMoodChips(onPick = playMood) }
                     item(key = "noctune_quick_picks", contentType = "quick_picks") {
@@ -268,8 +296,9 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                         val (items, openAll) = when (config.shelf) {
                             HomeShelf.PINS -> pins to null
                             HomeShelf.YOUTUBE_HOME -> youTubeHome to null
-                            HomeShelf.TRENDING -> trending to null
+                            HomeShelf.TRENDING -> trending to { homeTab = 1; scope.launch { listState.scrollToItem(0) }; Unit }
                             HomeShelf.INDONESIA -> indonesia to null
+                            HomeShelf.GENRES -> world to null
                             HomeShelf.RECENT -> recent to null
                             HomeShelf.DOWNLOADS -> downloads.values.filter { it.isComplete }.map { it.collection.item } to openTab(fr.spotifeur.data.model.LibraryTabId.DOWNLOADS)
                             HomeShelf.LIKED -> emptyList<Music>() to null
@@ -305,14 +334,16 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                                 onClick = { item ->
                                     val tracks = items.filter { it.kind == MusicKind.Track }
                                     // Feeds are loose lists: what plays next is the radio of the song, not the rest of the list.
-                                    val radio = config.shelf in setOf(HomeShelf.YOUTUBE_HOME, HomeShelf.TRENDING, HomeShelf.INDONESIA, HomeShelf.RECENT)
+                                    val radio = config.shelf in setOf(HomeShelf.YOUTUBE_HOME, HomeShelf.TRENDING, HomeShelf.INDONESIA, HomeShelf.GENRES, HomeShelf.RECENT)
                                     if (item.kind == MusicKind.Track && tracks.size > 1) ui.playSongs(tracks.map { it.toSong() }, item.toSong(), title, autoRadio = radio)
                                     else if (item.kind == MusicKind.Track) ui.playItem(item) else open(item)
                                 },
                                 onLongPress = showOptions, openAll = openAll,
-                                header = if (config.shelf == HomeShelf.INDONESIA) {
-                                    { NoctuneGenreChips(indonesiaGenre, model::selectIndonesiaGenre) }
-                                } else null)
+                                header = when (config.shelf) {
+                                    HomeShelf.INDONESIA -> { { GenreHeader(model.indonesiaFeed.genres, indonesiaGenre.key, indonesiaLoading, model.indonesiaFeed::select, model.indonesiaFeed::refresh) } }
+                                    HomeShelf.GENRES -> { { GenreHeader(model.worldFeed.genres, worldGenre.key, worldLoading, model.worldFeed::select, model.worldFeed::refresh) } }
+                                    else -> null
+                                })
                         }
                     }
                 }
@@ -650,34 +681,34 @@ private const val PACK_SIZE = 4
 /** Loads one randomized four-song pack for each Indonesian genre. */
 @Stable
 private class GenrePacksState(private val scope: CoroutineScope) {
-    private val pools = mutableMapOf<IndonesiaGenre, List<Music>>()
-    val picks = mutableStateMapOf<IndonesiaGenre, List<Music>>()
-    val loading = mutableStateMapOf<IndonesiaGenre, Boolean>()
+    private val pools = mutableMapOf<String, List<Music>>()
+    val picks = mutableStateMapOf<String, List<Music>>()
+    val loading = mutableStateMapOf<String, Boolean>()
 
-    fun load(genre: IndonesiaGenre) {
-        if (picks.containsKey(genre) || loading[genre] == true) return
+    fun load(genre: GenreSpec) {
+        if (picks.containsKey(genre.key) || loading[genre.key] == true) return
         fetch(genre)
     }
 
-    fun refresh(genre: IndonesiaGenre) {
-        if (loading[genre] == true) return
-        val shown = picks[genre].orEmpty().map { it.id }.toSet()
-        val fresh = pools[genre].orEmpty().filter { it.id !in shown }
+    fun refresh(genre: GenreSpec) {
+        if (loading[genre.key] == true) return
+        val shown = picks[genre.key].orEmpty().map { it.id }.toSet()
+        val fresh = pools[genre.key].orEmpty().filter { it.id !in shown }
         if (fresh.size >= PACK_SIZE) {
-            picks[genre] = fresh.shuffled().take(PACK_SIZE)
+            picks[genre.key] = fresh.shuffled().take(PACK_SIZE)
         } else {
             fetch(genre)
         }
     }
 
     fun refreshAll() {
-        IndonesiaGenre.entries.forEach { genre ->
-            if (picks.containsKey(genre)) refresh(genre)
+        mixedGenreSpecs.forEach { genre ->
+            if (picks.containsKey(genre.key)) refresh(genre)
         }
     }
 
-    private fun fetch(genre: IndonesiaGenre) {
-        loading[genre] = true
+    private fun fetch(genre: GenreSpec) {
+        loading[genre.key] = true
         scope.launch {
             val found = runCatching {
                 withContext(Dispatchers.IO) {
@@ -688,10 +719,10 @@ private class GenrePacksState(private val scope: CoroutineScope) {
                 .distinctBy { it.id }
 
             if (found.isNotEmpty()) {
-                pools[genre] = found
-                picks[genre] = found.shuffled().take(PACK_SIZE)
+                pools[genre.key] = found
+                picks[genre.key] = found.shuffled().take(PACK_SIZE)
             }
-            loading[genre] = false
+            loading[genre.key] = false
         }
     }
 }
@@ -721,13 +752,13 @@ private fun GenrePacks(
                     onLongPress = onLongPress,
                 )
             }
-            items(IndonesiaGenre.entries, key = { it.name }) { genre ->
+            items(mixedGenreSpecs, key = { it.key }) { genre ->
                 LaunchedEffect(genre) { state.load(genre) }
                 PackCard(
                     modifier = Modifier.fillParentMaxWidth(0.88f),
                     title = stringResource(genre.labelRes),
-                    songs = state.picks[genre].orEmpty(),
-                    loading = state.loading[genre] == true,
+                    songs = state.picks[genre.key].orEmpty(),
+                    loading = state.loading[genre.key] == true,
                     ui = ui,
                     onRefresh = { state.refresh(genre) },
                     onLongPress = onLongPress,
@@ -796,3 +827,74 @@ private fun PackCard(
     }
 }
 
+
+
+/** The always-visible tabs at the top of Home. */
+@Composable
+private fun HomeTabs(selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.92f)).padding(horizontal = 20.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOf(R.string.home_tab_for_you, R.string.home_tab_trending).forEachIndexed { index, label ->
+            val chosen = index == selected
+            Box(
+                Modifier.clip(CircleShape)
+                    .background(if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable { onSelect(index) }
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    stringResource(label), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                    color = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+/** Genre chips with a refresh button next to them. */
+@Composable
+private fun GenreHeader(genres: List<GenreSpec>, selectedKey: String, loading: Boolean, onPick: (GenreSpec) -> Unit, onRefresh: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        NoctuneGenreChips(genres, selectedKey, onPick, Modifier.weight(1f))
+        IconButton(onClick = onRefresh, enabled = !loading) {
+            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            else Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.genre_refresh))
+        }
+    }
+}
+
+private val trendingRegions = listOf(
+    GenreSpec("trend_world", R.string.trending_worldwide, ""),
+    GenreSpec("trend_id", R.string.trending_indonesia, ""),
+)
+
+/** The Trending tab: the full chart of the chosen region, with a play button and a refresh. */
+private fun androidx.compose.foundation.lazy.LazyListScope.trendingTab(
+    songs: List<Music>,
+    region: Int,
+    onRegion: (Int) -> Unit,
+    onRefresh: () -> Unit,
+    ui: PlayerViewModel,
+    title: String,
+    onLongPress: (Music) -> Unit,
+    open: (Music) -> Unit,
+) {
+    val tracks = songs.filter { it.kind == MusicKind.Track }
+    val play: (Music) -> Unit = { song -> ui.playSongs(tracks.map { it.toSong() }, song.toSong(), title, autoRadio = true) }
+    item(key = "trending_controls", contentType = "trending_controls") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NoctuneGenreChips(trendingRegions, trendingRegions[region].key, { spec -> onRegion(trendingRegions.indexOfFirst { it.key == spec.key }) }, Modifier.weight(1f))
+            IconButton(onClick = onRefresh) { Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.genre_refresh)) }
+            FilledIconButton(onClick = { tracks.firstOrNull()?.let(play) }, enabled = tracks.isNotEmpty(), modifier = Modifier.padding(end = 14.dp).size(40.dp)) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.trending_play_all), modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+    homeShelf(
+        key = "trending_list", title = null, items = songs, style = ShelfStyle.LIST, ui = ui,
+        onClick = { item -> if (item.kind == MusicKind.Track) play(item) else open(item) },
+        onLongPress = onLongPress, openAll = null,
+    )
+}

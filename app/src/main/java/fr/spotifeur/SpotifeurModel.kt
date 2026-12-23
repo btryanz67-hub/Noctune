@@ -215,31 +215,9 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private val mutableYouTubeHome = MutableStateFlow<List<Music>>(emptyList())
     /** YouTube Music's own recommendations, read without an account, for the Home screen. */
     val youTubeHome = mutableYouTubeHome.asStateFlow()
-    // Indonesian songs of the Home screen: the chosen genre's list, each genre fetched once.
-    private val mutableIndonesiaGenre = MutableStateFlow(fr.noctune.design.IndonesiaGenre.POPULAR)
-    val indonesiaGenre = mutableIndonesiaGenre.asStateFlow()
-    private val mutableIndonesia = MutableStateFlow<Map<fr.noctune.design.IndonesiaGenre, List<Music>>>(emptyMap())
-    val indonesiaSongs: StateFlow<List<Music>> = combine(mutableIndonesiaGenre, mutableIndonesia) { genre, lists -> lists[genre].orEmpty() }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    private var indonesiaJob: Job? = null
-    fun selectIndonesiaGenre(genre: fr.noctune.design.IndonesiaGenre) {
-        mutableIndonesiaGenre.value = genre
-        loadIndonesia()
-    }
-    private fun loadIndonesia() {
-        val genre = mutableIndonesiaGenre.value
-        if (!online.value || mutableIndonesia.value[genre]?.isNotEmpty() == true) return
-        indonesiaJob?.cancel()
-        indonesiaJob = viewModelScope.launch {
-            val songs = withContext(Dispatchers.IO) {
-                runCatching {
-                    if (genre == fr.noctune.design.IndonesiaGenre.POPULAR) fr.spotifeur.data.youtube.YouTubeMusic.charts("ID", genre.query)
-                    else fr.spotifeur.data.youtube.YouTubeMusic.searchSongs(genre.query)
-                }.getOrDefault(emptyList())
-            }
-            if (songs.isNotEmpty()) mutableIndonesia.update { it + (genre to songs) }
-        }
-    }
+    // Genre shelves of the Home screen: Indonesian songs and worldwide genres, each with a refresh.
+    val indonesiaFeed = fr.noctune.design.GenreFeed(viewModelScope, online, fr.noctune.design.indonesiaGenreSpecs)
+    val worldFeed = fr.noctune.design.GenreFeed(viewModelScope, online, fr.noctune.design.worldGenreSpecs)
 
     /**
      * What plays after a song started from a loose list (search results, a feed): the radio of that song, not
@@ -266,18 +244,33 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private val mutableTrending = MutableStateFlow<List<Music>>(emptyList())
-    /** The songs trending on YouTube Music, for the Home screen. */
+    /** The songs trending on YouTube Music worldwide, for the Home screen. */
     val trending = mutableTrending.asStateFlow()
+    private val mutableTrendingIndonesia = MutableStateFlow<List<Music>>(emptyList())
+    /** The songs trending in Indonesia. */
+    val trendingIndonesia = mutableTrendingIndonesia.asStateFlow()
     private var trendingJob: Job? = null
-    private fun refreshTrending() {
-        loadIndonesia()
+    private var trendingAt = 0L
+    /** Reads the charts again. Without [force] it only does so when the last reading is older than [TRENDING_TTL_MS]. */
+    fun refreshTrending(force: Boolean = false) {
+        indonesiaFeed.ensureLoaded()
+        worldFeed.ensureLoaded()
         if (!online.value || trendingJob?.isActive == true) return
+        val now = System.currentTimeMillis()
+        if (!force && mutableTrending.value.isNotEmpty() && now - trendingAt < TRENDING_TTL_MS) return
         trendingJob = viewModelScope.launch {
-            val tracks = withContext(Dispatchers.IO) {
-                runCatching { fr.spotifeur.data.youtube.YouTubeMusic.trending() }.getOrDefault(emptyList())
+            val (world, indonesia) = withContext(Dispatchers.IO) {
+                runCatching { fr.spotifeur.data.youtube.YouTubeMusic.trending() }.getOrDefault(emptyList()) to
+                    runCatching { fr.spotifeur.data.youtube.YouTubeMusic.charts("ID", "lagu trending indonesia minggu ini") }.getOrDefault(emptyList())
             }
-            if (tracks.isNotEmpty()) mutableTrending.value = tracks
+            if (world.isNotEmpty()) mutableTrending.value = world
+            if (indonesia.isNotEmpty()) mutableTrendingIndonesia.value = indonesia
+            if (world.isNotEmpty() || indonesia.isNotEmpty()) trendingAt = System.currentTimeMillis()
         }
+    }
+    init {
+        // The charts move: while the app is open they are read again every so often.
+        viewModelScope.launch { while (true) { delay(TRENDING_TTL_MS); refreshTrending(force = true) } }
     }
     private var youTubeHomeJob: Job? = null
     fun refreshYouTubeHome() {
@@ -1657,6 +1650,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
         private const val KEY_YOUTUBE_LIKES = "youtube_likes"
         private const val KEY_PLAYLIST_COVERS = "playlist_covers"
         private const val KEY_PENDING_UNLIKES = "pending_unlikes"
+        private const val TRENDING_TTL_MS = 20L * 60_000L
         private const val KEY_YOUTUBE_PLAYLISTS = "youtube_playlists"
         private const val KEY_YOUTUBE_EDITABLE = "youtube_editable"
         private const val FAVORITE_LAG_MS = 2 * 60 * 1000L
