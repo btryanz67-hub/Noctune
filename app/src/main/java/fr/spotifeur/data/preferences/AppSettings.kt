@@ -52,6 +52,8 @@ data class AppSettings(
     val immersiveLyrics: Boolean = false,
     val immersiveLyricsTimeoutMs: Long = 4000L,
     val lyricsFallback: Boolean = true,
+    /** Lines without word times get estimated ones, so every synced song lights up word by word. */
+    val lyricsEstimateWords: Boolean = true,
     val defaultTab: String = TAB_HOME,
     val keepPlayingInBackground: Boolean = true,
     val pauseOnVolumeZero: Boolean = false,
@@ -104,7 +106,7 @@ data class AppSettings(
         .put("showQualityInLists", showQualityInLists).put("collagePattern", collagePattern)
         .put("collageAutoRotate", collageAutoRotate).put("navBarStyle", navBarStyle).put("navBarCompact", navBarCompact)
         .put("navBarCornerRadius", navBarCornerRadius).put("immersiveLyrics", immersiveLyrics)
-        .put("immersiveLyricsTimeoutMs", immersiveLyricsTimeoutMs).put("lyricsFallback", lyricsFallback)
+        .put("immersiveLyricsTimeoutMs", immersiveLyricsTimeoutMs).put("lyricsFallback", lyricsFallback).put("lyricsEstimateWords", lyricsEstimateWords)
         .put("defaultTab", defaultTab).put("keepPlayingInBackground", keepPlayingInBackground)
         .put("pauseOnVolumeZero", pauseOnVolumeZero).put("resumeOnHeadphones", resumeOnHeadphones)
         .put("persistentShuffle", persistentShuffle).put("showQueueHistory", showQueueHistory)
@@ -167,6 +169,7 @@ data class AppSettings(
                 immersiveLyrics = json.optBoolean("immersiveLyrics", d.immersiveLyrics),
                 immersiveLyricsTimeoutMs = json.optLong("immersiveLyricsTimeoutMs", d.immersiveLyricsTimeoutMs),
                 lyricsFallback = json.optBoolean("lyricsFallback", d.lyricsFallback),
+                lyricsEstimateWords = json.optBoolean("lyricsEstimateWords", d.lyricsEstimateWords),
                 defaultTab = json.optString("defaultTab", d.defaultTab),
                 keepPlayingInBackground = json.optBoolean("keepPlayingInBackground", d.keepPlayingInBackground),
                 pauseOnVolumeZero = json.optBoolean("pauseOnVolumeZero", d.pauseOnVolumeZero),

@@ -3,6 +3,7 @@ package fr.spotifeur.presentation.components
 import android.widget.Toast
 import fr.spotifeur.data.model.Song
 import fr.spotifeur.data.model.Lyrics
+import fr.spotifeur.data.model.withEstimatedWords
 import fr.spotifeur.R
 import androidx.activity.compose.BackHandler
 import fr.spotifeur.presentation.components.scoped.LyricsPredictiveBackHandler
@@ -305,7 +306,10 @@ fun LyricsSheet(
     val onPlayPauseColor = sheetColors.playPauseContent
 
     val isLoadingLyrics by remember(stablePlayerState) { derivedStateOf { stablePlayerState.isLoadingLyrics } }
-    val lyrics by remember(stablePlayerState) { derivedStateOf { stablePlayerState.lyrics } }
+    val rawLyrics by remember(stablePlayerState) { derivedStateOf { stablePlayerState.lyrics } }
+    val estimateWords by SettingsStore.get(LocalContext.current).settings.collectAsStateWithLifecycle()
+        .let { state -> remember(state) { derivedStateOf { state.value.lyricsEstimateWords } } }
+    val lyrics = remember(rawLyrics, estimateWords) { if (estimateWords) rawLyrics?.withEstimatedWords() else rawLyrics }
     val isPlaying by remember(stablePlayerState) { derivedStateOf { stablePlayerState.isPlaying } }
     val currentSong by remember(stablePlayerState) { derivedStateOf { stablePlayerState.currentSong } }
 

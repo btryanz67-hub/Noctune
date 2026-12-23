@@ -15,7 +15,10 @@ import java.util.Locale
 /** The online lyrics providers, in the order they win ties. */
 enum class LyricsProvider(val key: String, val label: String) {
     LYRICSPLUS("lyricsplus", "LyricsPlus"),
+    APPLE("apple", "Apple Music"),
+    MUSIXMATCH("musixmatch", "Musixmatch"),
     BETTERLYRICS("betterlyrics", "BetterLyrics"),
+    LIRIQO("liriqo", "Liriqo"),
     LRCLIB("lrclib", "LrcLib"),
     SIMPMUSIC("simpmusic", "SimpMusic"),
     KUGOU("kugou", "KuGou");
@@ -34,8 +37,13 @@ enum class LyricsProvider(val key: String, val label: String) {
 internal class LyricsProviders(private val client: OkHttpClient) {
     suspend fun fetch(provider: LyricsProvider, song: Song): String? = withContext(Dispatchers.IO) {
         when (provider) {
-            LyricsProvider.LYRICSPLUS -> lyricsPlus(song)
+            LyricsProvider.LYRICSPLUS -> lyricsPlus(song, "apple,lyricsplus,musixmatch,spotify,musixmatch-word")
+            // The same service asked for one upstream only: LyricsPlus answers with the first source that has the song,
+            // which may be a line-only one while Apple or Musixmatch have the words.
+            LyricsProvider.APPLE -> lyricsPlus(song, "apple")
+            LyricsProvider.MUSIXMATCH -> lyricsPlus(song, "musixmatch-word")
             LyricsProvider.BETTERLYRICS -> betterLyrics(song)
+            LyricsProvider.LIRIQO -> liriqo(song)
             LyricsProvider.SIMPMUSIC -> simpMusic(song)
             LyricsProvider.KUGOU -> kugou(song)
             LyricsProvider.LRCLIB -> null
@@ -51,12 +59,12 @@ internal class LyricsProviders(private val client: OkHttpClient) {
     private fun seconds(song: Song) = (song.duration / 1000).toInt()
 
     // LyricsPlus: JSON, times in milliseconds, optional syllables per line. Mirrors are tried in turn.
-    private fun lyricsPlus(song: Song): String? {
+    private fun lyricsPlus(song: Song, sources: String): String? {
         for (host in LYRICSPLUS_HOSTS) {
             val url = "https://$host/v2/lyrics/get".toHttpUrl().newBuilder()
                 .addQueryParameter("title", song.title).addQueryParameter("artist", song.artist)
                 .addQueryParameter("album", song.album).addQueryParameter("duration", seconds(song).toString())
-                .addQueryParameter("source", "apple,lyricsplus,musixmatch,spotify,musixmatch-word").build().toString()
+                .addQueryParameter("source", sources).build().toString()
             val body = http(url) ?: continue
             val lines = runCatching { JSONObject(body).optJSONArray("lyrics") }.getOrNull() ?: continue
             val text = StringBuilder()
@@ -82,16 +90,42 @@ internal class LyricsProviders(private val client: OkHttpClient) {
         return null
     }
 
-    // BetterLyrics: a TTML document, bare or in a "ttml" field.
+    // BetterLyrics: a TTML document, bare or in a JSON field. The exact lookup (album and duration) misses songs whose
+    // metadata differs a little from the catalogue's, so it is retried with the title and the main artist alone.
     private fun betterLyrics(song: Song): String? {
-        val url = "https://lyrics-api.boidu.dev/getLyrics".toHttpUrl().newBuilder()
-            .addQueryParameter("s", song.title).addQueryParameter("a", song.artist)
-            .addQueryParameter("al", song.album).addQueryParameter("d", seconds(song).toString()).build().toString()
-        val body = http(url)?.trim() ?: return null
+        val mainArtist = song.artist.split(',', '&', ';').first().substringBefore(" feat", song.artist).trim().ifBlank { song.artist }
+        for (attempt in 0..2) {
+            val builder = "https://lyrics-api.boidu.dev/getLyrics".toHttpUrl().newBuilder()
+                .addQueryParameter("s", song.title).addQueryParameter("a", if (attempt == 2) mainArtist else song.artist)
+            if (attempt == 0) {
+                if (song.album.isNotBlank()) builder.addQueryParameter("al", song.album)
+                builder.addQueryParameter("d", seconds(song).toString())
+            }
+            val body = http(builder.build().toString())?.trim() ?: continue
+            ttmlFrom(body)?.let { return it }
+        }
+        return null
+    }
+
+    /** The TTML inside an answer that is bare TTML or JSON holding it (field "ttml" or "lyrics", at the top or in "data"). */
+    private fun ttmlFrom(body: String): String? {
         if (body.startsWith("<")) return body
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        return json.optString("ttml").takeIf { it.isNotBlank() && it != "null" }
-            ?: json.optJSONObject("data")?.optString("ttml")?.takeIf { it.isNotBlank() && it != "null" }
+        for (holder in listOf(json, json.optJSONObject("data"))) {
+            holder ?: continue
+            for (key in listOf("ttml", "lyrics", "content")) {
+                val value = holder.optString(key).trim()
+                if (value.startsWith("<")) return value
+            }
+        }
+        return null
+    }
+
+    // Liriqo: TTML by YouTube Music video id (word by word when the source has it).
+    private fun liriqo(song: Song): String? {
+        val videoId = song.id.takeIf { it.startsWith(YTM_TRACK_PREFIX) }?.removePrefix(YTM_TRACK_PREFIX) ?: return null
+        val body = http("https://api.liriqo-alfarrizi.my.id/v1/ttml".toHttpUrl().newBuilder().addQueryParameter("v", videoId).build().toString())
+        return body?.trim()?.let(::ttmlFrom)
     }
 
     // SimpMusic: a community database keyed by YouTube Music video id; searched by text for other tracks.

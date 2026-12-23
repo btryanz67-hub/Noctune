@@ -286,6 +286,8 @@
     <string name="settings_lyrics_screen_section">Écran des paroles</string>
     <string name="settings_lyrics_glow_title">Lueur des paroles</string>
     <string name="settings_lyrics_glow_subtitle">Ajouter une douce lueur blanche aux paroles chantées.</string>
+    <string name="settings_lyrics_estimate_title">Estimer le minutage des mots</string>
+    <string name="settings_lyrics_estimate_subtitle">Les morceaux synchronisés ligne par ligne s\'allument aussi mot par mot. Les temps sont estimés, le minutage réel d\'un fournisseur reste prioritaire.</string>
     <string name="settings_navbar_corner_title">Rayon des angles de la barre</string>
     <string name="settings_navbar_style_title">Style de la barre de navigation</string>
     <string name="settings_navigation_bar_section">Barre de navigation</string>

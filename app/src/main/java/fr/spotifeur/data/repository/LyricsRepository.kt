@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -126,8 +127,17 @@ class LyricsRepository(context: Context) {
      * Asks every provider at once and keeps the best answer: word by word first, then line by line, then
      * plain text, the provider order breaking ties. Also reports what each provider had.
      */
-    suspend fun auto(song: Song): AutoLyrics = coroutineScope {
-        val answers = LyricsProvider.entries.map { provider -> async { provider to fromProvider(provider, song) } }.awaitAll()
+    suspend fun auto(song: Song, stopAtWordByWord: Boolean = true): AutoLyrics = coroutineScope {
+        // Every provider runs at once. With [stopAtWordByWord] the first word-by-word answer ends the wait and the
+        // providers still running are cancelled: nothing beats it, so there is no reason to keep the song waiting.
+        val results = kotlinx.coroutines.channels.Channel<Pair<LyricsProvider, ProviderLyrics?>>(LyricsProvider.entries.size)
+        val jobs = LyricsProvider.entries.map { provider -> launch { results.send(provider to fromProvider(provider, song)) } }
+        val answers = mutableListOf<Pair<LyricsProvider, ProviderLyrics?>>()
+        while (answers.size < jobs.size) {
+            val answer = results.receive()
+            answers += answer
+            if (stopAtWordByWord && answer.second?.lyrics?.quality() == 3) { jobs.forEach { it.cancel() }; break }
+        }
         val best = answers.mapNotNull { it.second }.maxWithOrNull(compareBy<ProviderLyrics> { it.lyrics.quality() * 10 - it.provider.ordinal })
         AutoLyrics(best, answers.associate { (provider, found) -> provider to (found?.lyrics?.quality() ?: 0) })
     }

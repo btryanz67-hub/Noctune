@@ -286,6 +286,8 @@
     <string name="settings_lyrics_screen_section">Lyrics Screen</string>
     <string name="settings_lyrics_glow_title">Lyrics glow</string>
     <string name="settings_lyrics_glow_subtitle">Add a soft white glow to the sung lyrics.</string>
+    <string name="settings_lyrics_estimate_title">Estimate word timing</string>
+    <string name="settings_lyrics_estimate_subtitle">Songs with line timing only light up word by word too. The word times are a guess, real word timing from a provider is always preferred.</string>
     <string name="settings_navbar_corner_title">NavBar Corner Radius</string>
     <string name="settings_navbar_style_title">NavBar Style</string>
     <string name="settings_navigation_bar_section">Navigation Bar</string>
