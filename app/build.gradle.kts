@@ -52,12 +52,18 @@ android {
     } else {
         sourceSets.getByName("androidTest").kotlin.directories.add(file("src/standardAndroidTest/java").path)
     }
-    // A debuggable app runs without ART's optimisations: Compose is several times slower and every first use of a
-    // screen hitches. The test builds are signed with the fixed debug key, and nobody attaches a debugger to them.
-    buildTypes.getByName("debug").isDebuggable = false
+    // "fast": the debug build, signed the same way, but not debuggable. ART optimises such an app, so Compose runs much
+    // faster. It is a separate APK because it is built differently from "debug" (fewer, merged dex files, shortened
+    // resource paths) and a phone may reject one while accepting the other: the plain debug APK stays the safe one.
+    buildTypes.create("fast") {
+        initWith(buildTypes.getByName("debug"))
+        isDebuggable = false
+        matchingFallbacks += "debug"
+    }
     if (nativeRuntime) {
         // This supplied JNI version uses dotted FindClass names rejected by CheckJNI.
         // Run it with the same non-debuggable configuration as the source application.
+        buildTypes.getByName("debug").isDebuggable = false
         packaging.jniLibs.useLegacyPackaging = true
         sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/spotifyRuntime/assets").get().asFile)
         sourceSets.getByName("main").jniLibs.srcDir(layout.buildDirectory.dir("generated/spotifyRuntime/jniLibs").get().asFile)
