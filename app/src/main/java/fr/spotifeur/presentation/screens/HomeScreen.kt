@@ -30,6 +30,11 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -76,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import fr.noctune.design.IndonesiaGenre
 import fr.noctune.design.NoctuneGreeting
 import fr.noctune.design.NoctuneGenreChips
 import fr.noctune.design.NoctuneMood
@@ -92,6 +98,7 @@ import fr.spotifeur.data.preferences.CollagePattern
 import fr.spotifeur.presentation.components.AlbumArtCollage
 import androidx.compose.ui.res.stringResource
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -160,6 +167,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
         (pins + recent + youTubeHome).filter { it.kind == MusicKind.Track }.distinctBy { it.id }.take(8)
     }
     val quickPicksTitle = stringResource(R.string.home_quick_picks)
+    val genrePacks = remember { GenrePacksState(scope) }
     // A mood plays a YouTube Music search for it, anonymously like the rest of the guest mode.
     val playMood: (NoctuneMood) -> Unit = { mood ->
         scope.launch {
@@ -198,7 +206,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
         ) { innerPadding ->
             PullToRefreshBox(
                 isRefreshing = library.loading && content != null,
-                onRefresh = model::refreshLibrary,
+                onRefresh = { model.refreshLibrary(); genrePacks.refreshAll() },
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
             ) {
                 LazyColumn(
@@ -212,12 +220,12 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                 ) {
                     item(key = "noctune_greeting", contentType = "greeting") { NoctuneGreeting() }
                     item(key = "noctune_moods", contentType = "moods") { NoctuneMoodChips(onPick = playMood) }
-                    if (quickPicks.isNotEmpty()) item(key = "noctune_quick_picks", contentType = "quick_picks") {
-                        QuickPicks(
+                    item(key = "noctune_quick_picks", contentType = "quick_picks") {
+                        GenrePacks(
                             title = quickPicksTitle,
-                            picks = quickPicks,
+                            personal = quickPicks,
+                            state = genrePacks,
                             ui = ui,
-                            onClick = { ui.playSongs(quickPicks.map { it.toSong() }, it.toSong(), quickPicksTitle, autoRadio = true) },
                             onLongPress = showOptions,
                         )
                     }
@@ -355,28 +363,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.homeShelf(
             header?.invoke()
             ShelfItems(items, style, ui, onClick, onLongPress) { item, modifier ->
                 PinnedPill(item, ui, modifier, { onClick(item) }, { onLongPress(item) })
-            }
-        }
-    }
-}
-
-/** The first picks as a two column grid of artwork tinted pills. */
-@Composable
-private fun QuickPicks(
-    title: String,
-    picks: List<Music>,
-    ui: PlayerViewModel,
-    onClick: (Music) -> Unit,
-    onLongPress: (Music) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionHeader(title, null)
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            picks.chunked(2).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item -> PinnedPill(item, ui, Modifier.weight(1f), { onClick(item) }, { onLongPress(item) }) }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
-                }
             }
         }
     }
@@ -658,3 +644,155 @@ private fun PinsReorderSheet(pins: List<Music>, ui: PlayerViewModel, model: Spot
         }
     }
 }
+
+private const val PACK_SIZE = 4
+
+/** Loads one randomized four-song pack for each Indonesian genre. */
+@Stable
+private class GenrePacksState(private val scope: CoroutineScope) {
+    private val pools = mutableMapOf<IndonesiaGenre, List<Music>>()
+    val picks = mutableStateMapOf<IndonesiaGenre, List<Music>>()
+    val loading = mutableStateMapOf<IndonesiaGenre, Boolean>()
+
+    fun load(genre: IndonesiaGenre) {
+        if (picks.containsKey(genre) || loading[genre] == true) return
+        fetch(genre)
+    }
+
+    fun refresh(genre: IndonesiaGenre) {
+        if (loading[genre] == true) return
+        val shown = picks[genre].orEmpty().map { it.id }.toSet()
+        val fresh = pools[genre].orEmpty().filter { it.id !in shown }
+        if (fresh.size >= PACK_SIZE) {
+            picks[genre] = fresh.shuffled().take(PACK_SIZE)
+        } else {
+            fetch(genre)
+        }
+    }
+
+    fun refreshAll() {
+        IndonesiaGenre.entries.forEach { genre ->
+            if (picks.containsKey(genre)) refresh(genre)
+        }
+    }
+
+    private fun fetch(genre: IndonesiaGenre) {
+        loading[genre] = true
+        scope.launch {
+            val found = runCatching {
+                withContext(Dispatchers.IO) {
+                    fr.spotifeur.data.youtube.YouTubeMusic.searchSongs(genre.query)
+                }
+            }.getOrDefault(emptyList())
+                .filter { it.kind == MusicKind.Track }
+                .distinctBy { it.id }
+
+            if (found.isNotEmpty()) {
+                pools[genre] = found
+                picks[genre] = found.shuffled().take(PACK_SIZE)
+            }
+            loading[genre] = false
+        }
+    }
+}
+
+@Composable
+private fun GenrePacks(
+    title: String,
+    personal: List<Music>,
+    state: GenrePacksState,
+    ui: PlayerViewModel,
+    onLongPress: (Music) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SectionHeader(title, null)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (personal.isNotEmpty()) item(key = "pack_personal") {
+                PackCard(
+                    modifier = Modifier.fillParentMaxWidth(0.88f),
+                    title = "Untukmu",
+                    songs = personal.take(PACK_SIZE),
+                    loading = false,
+                    ui = ui,
+                    onRefresh = null,
+                    onLongPress = onLongPress,
+                )
+            }
+            items(IndonesiaGenre.entries, key = { it.name }) { genre ->
+                LaunchedEffect(genre) { state.load(genre) }
+                PackCard(
+                    modifier = Modifier.fillParentMaxWidth(0.88f),
+                    title = stringResource(genre.labelRes),
+                    songs = state.picks[genre].orEmpty(),
+                    loading = state.loading[genre] == true,
+                    ui = ui,
+                    onRefresh = { state.refresh(genre) },
+                    onLongPress = onLongPress,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PackCard(
+    modifier: Modifier,
+    title: String,
+    songs: List<Music>,
+    loading: Boolean,
+    ui: PlayerViewModel,
+    onRefresh: (() -> Unit)?,
+    onLongPress: (Music) -> Unit,
+) {
+    val play: (Music) -> Unit = { song ->
+        ui.playSongs(songs.map { it.toSong() }, song.toSong(), title, autoRadio = true)
+    }
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                if (onRefresh != null) IconButton(onClick = onRefresh, enabled = !loading) {
+                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Refresh, contentDescription = "Segarkan $title")
+                }
+                FilledIconButton(
+                    onClick = { songs.firstOrNull()?.let(play) },
+                    enabled = songs.isNotEmpty(),
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Putar $title", modifier = Modifier.size(22.dp))
+                }
+            }
+            if (songs.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxWidth().height((PinPillHeight + 8.dp) * PACK_SIZE),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (loading) CircularProgressIndicator()
+                    else Text("Belum ada lagu. Tekan segarkan.", style = MaterialTheme.typography.bodyMedium)
+                }
+            } else {
+                songs.forEach { song ->
+                    PinnedPill(song, ui, Modifier.fillMaxWidth(), { play(song) }, { onLongPress(song) })
+                }
+            }
+        }
+    }
+}
+
