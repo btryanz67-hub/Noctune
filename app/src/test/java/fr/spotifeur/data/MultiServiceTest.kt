@@ -226,11 +226,13 @@ class MultiServiceTest {
             fr.spotifeur.data.preferences.ShelfConfig(fr.spotifeur.data.preferences.HomeShelf.PINS, false, fr.spotifeur.data.preferences.ShelfStyle.PILLS, 10),
         )
         val decoded = fr.spotifeur.data.preferences.HomeLayout.decode(fr.spotifeur.data.preferences.HomeLayout.encode(chosen))
-        assertEquals(chosen, decoded.take(2))
+        // A layout saved before the Genres shelf existed gets that shelf first; the chosen ones follow, in their order.
+        assertEquals(fr.spotifeur.data.preferences.HomeShelf.GENRES, decoded.first().shelf)
+        assertEquals(chosen, decoded.drop(1).take(2))
         assertEquals(fr.spotifeur.data.preferences.HomeShelf.entries.toSet(), decoded.map { it.shelf }.toSet())
         // A style a shelf does not support falls back to its default.
         val wrong = fr.spotifeur.data.preferences.HomeLayout.decode("""[{"shelf":"liked","style":"grid","visible":true,"count":4}]""")
-        assertEquals(fr.spotifeur.data.preferences.ShelfStyle.CARD, wrong.first().style)
+        assertEquals(fr.spotifeur.data.preferences.ShelfStyle.CARD, wrong.first { it.shelf == fr.spotifeur.data.preferences.HomeShelf.LIKED }.style)
         assertEquals(fr.spotifeur.data.preferences.HomeLayout.DEFAULT, fr.spotifeur.data.preferences.HomeLayout.decode("not json"))
     }
 
