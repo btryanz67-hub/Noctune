@@ -85,10 +85,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import fr.noctune.design.GenreSpec
 import fr.noctune.design.mixedGenreSpecs
-import fr.noctune.design.NoctuneGreeting
 import fr.noctune.design.NoctuneGenreChips
 import fr.noctune.design.NoctuneMood
-import fr.noctune.design.NoctuneMoodChips
 import fr.noctune.design.NoctuneStreakCard
 import fr.noctune.design.noctuneStreak
 import fr.spotifeur.R
@@ -245,8 +243,6 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                         )
                         return@LazyColumn
                     }
-                    item(key = "noctune_greeting", contentType = "greeting") { NoctuneGreeting() }
-                    item(key = "noctune_moods", contentType = "moods") { NoctuneMoodChips(onPick = playMood) }
                     item(key = "noctune_quick_picks", contentType = "quick_picks") {
                         GenrePacks(
                             title = quickPicksTitle,

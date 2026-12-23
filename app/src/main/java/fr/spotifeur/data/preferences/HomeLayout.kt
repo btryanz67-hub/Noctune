@@ -47,11 +47,11 @@ object HomeLayout {
     val COUNTS = listOf(4, 6, 10, 20, 50)
 
     val DEFAULT: List<ShelfConfig> = listOf(
+        ShelfConfig(HomeShelf.GENRES, true, ShelfStyle.LIST, 10),
         ShelfConfig(HomeShelf.PINS, true, ShelfStyle.COLLAGE, 50),
         ShelfConfig(HomeShelf.YOUTUBE_HOME, true, ShelfStyle.CAROUSEL, 20),
         ShelfConfig(HomeShelf.TRENDING, true, ShelfStyle.LIST, 10),
         ShelfConfig(HomeShelf.INDONESIA, true, ShelfStyle.LIST, 10),
-        ShelfConfig(HomeShelf.GENRES, true, ShelfStyle.LIST, 10),
         ShelfConfig(HomeShelf.RECENT, false, ShelfStyle.CAROUSEL, 10),
         ShelfConfig(HomeShelf.DOWNLOADS, true, ShelfStyle.CAROUSEL, 20),
         ShelfConfig(HomeShelf.LIKED, true, ShelfStyle.CARD, 1),
@@ -77,7 +77,9 @@ object HomeLayout {
                     entry.optInt("count", fallback.count).coerceIn(1, 50), entry.optBoolean("title", true))
             }.distinctBy { it.shelf }
         } catch (_: org.json.JSONException) { return DEFAULT }
-        return read + DEFAULT.filter { default -> read.none { it.shelf == default.shelf } }
+        val missing = DEFAULT.filter { default -> read.none { it.shelf == default.shelf } }
+        // A layout saved before the Genres shelf existed gets it at the top, where it is meant to be; the rest go last.
+        return missing.filter { it.shelf == HomeShelf.GENRES } + read + missing.filter { it.shelf != HomeShelf.GENRES }
     }
 
     fun encode(shelves: List<ShelfConfig>): String = JSONArray().apply {

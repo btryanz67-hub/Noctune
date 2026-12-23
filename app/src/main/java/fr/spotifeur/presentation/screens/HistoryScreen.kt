@@ -3,6 +3,7 @@ package fr.spotifeur.presentation.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -33,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,8 +80,23 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
         catch (_: Exception) { entries = local }
         finally { refreshing = false }
     }
-    val list = entries.orEmpty()
-    val songs = remember(list, saved) { list.map { it.track.toSong(it.track.id in saved) } }
+    var view by rememberSaveable { mutableIntStateOf(VIEW_TIMELINE) }
+    val timeline = entries.orEmpty()
+    // The tracks with how many times they were played and how long that adds up to: plays x track length, since a
+    // play is recorded when it starts and not how far it went.
+    val stats = remember(timeline, view) {
+        timeline.groupBy { it.track.id }.values.map { plays ->
+            val track = plays.first().track
+            TrackStat(track, plays.size, plays.size * (track.durationMs.takeIf { it > 0 }?.toLong() ?: DEFAULT_PLAY_MS))
+        }.sortedWith(
+            if (view == VIEW_MINUTES) compareByDescending<TrackStat> { it.listenedMs }.thenByDescending { it.plays }
+            else compareByDescending<TrackStat> { it.plays }.thenByDescending { it.listenedMs },
+        )
+    }
+    val list = if (view == VIEW_TIMELINE) timeline else emptyList()
+    val songs = remember(timeline, stats, view, saved) {
+        if (view == VIEW_TIMELINE) timeline.map { it.track.toSong(it.track.id in saved) } else stats.map { it.track.toSong(it.track.id in saved) }
+    }
     val title = stringResource(R.string.history_title)
     val today = stringResource(R.string.history_today)
     val yesterday = stringResource(R.string.history_yesterday)
@@ -114,11 +132,53 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
             )
         },
     ) { inner ->
-        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { revision++ }, modifier = Modifier.fillMaxSize().padding(inner)) {
+        Column(Modifier.fillMaxSize().padding(inner)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(VIEW_TIMELINE to R.string.history_view_timeline, VIEW_PLAYS to R.string.history_view_plays, VIEW_MINUTES to R.string.history_view_minutes).forEach { (mode, label) ->
+                FilterChip(selected = view == mode, onClick = { view = mode }, label = { Text(stringResource(label)) })
+            }
+        }
+        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { revision++ }, modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
                 entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
-                list.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                timeline.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.history_empty), style = MaterialTheme.typography.bodyLarge)
+                }
+                view != VIEW_TIMELINE -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 120.dp),
+                    verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
+                ) {
+                    item(key = "history_summary") {
+                        Text(
+                            stringResource(R.string.history_summary, timeline.size, formatListened(stats.sumOf { it.listenedMs })),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
+                        )
+                    }
+                    itemsIndexed(stats, key = { _, stat -> "stat:${stat.track.id}" }) { index, stat ->
+                        val song = songs[index]
+                        val current = stable.currentSong?.id == song.id
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (view == VIEW_PLAYS) stringResource(R.string.history_stat_plays, stat.plays) else formatListened(stat.listenedMs),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1, softWrap = false,
+                                modifier = Modifier.width(72.dp),
+                            )
+                            EnhancedSongListItem(
+                                modifier = Modifier.weight(1f),
+                                song = song,
+                                isPlaying = current && stable.isPlaying,
+                                isCurrentSong = current,
+                                showSourceBadge = true,
+                                onMoreOptionsClick = { selected = it },
+                                onLongPress = { selected = song },
+                                onClick = { ui.playSongs(songs, song, title) },
+                            )
+                        }
+                    }
                 }
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
@@ -156,6 +216,7 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
                 }
             }
         }
+        }
     }
     SongOptionsHost(ui, navController, selected, songs, title) { selected = null }
     if (clearing) AlertDialog(
@@ -165,4 +226,20 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
         confirmButton = { TextButton(onClick = { clearing = false; scope.launch(kotlinx.coroutines.Dispatchers.IO) { model.listeningHistory.clear() } }) { Text(stringResource(R.string.history_clear_confirm)) } },
         dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(android.R.string.cancel)) } },
     )
+}
+
+
+private const val VIEW_TIMELINE = 0
+private const val VIEW_PLAYS = 1
+private const val VIEW_MINUTES = 2
+private const val DEFAULT_PLAY_MS = 3 * 60_000L
+
+private class TrackStat(val track: fr.spotifeur.data.Music, val plays: Int, val listenedMs: Long)
+
+/** "48 min", or "3 h 05 min" from an hour on. */
+@Composable
+private fun formatListened(ms: Long): String {
+    val minutes = ms / 60_000
+    return if (minutes < 60) stringResource(R.string.history_stat_minutes, minutes.toInt())
+    else stringResource(R.string.history_stat_hours, (minutes / 60).toInt(), (minutes % 60).toInt())
 }

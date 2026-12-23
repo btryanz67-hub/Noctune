@@ -47,6 +47,13 @@
     <string name="genre_dangdut">Dangdut</string>
     <string name="genre_jazz">Jazz</string>
     <string name="genre_religious">Religieux</string>
+    <string name="history_view_timeline">Chronologie</string>
+    <string name="history_view_plays">Plus écoutés</string>
+    <string name="history_view_minutes">Minutes</string>
+    <string name="history_stat_plays">%d×</string>
+    <string name="history_stat_minutes">%d min</string>
+    <string name="history_stat_hours">%1$d h %2$02d min</string>
+    <string name="history_summary">%1$d lectures · environ %2$s d\'écoute</string>
     <string name="home_genres">Genres</string>
     <string name="genre_electronic">Électro</string>
     <string name="genre_kpop">K-pop</string>
