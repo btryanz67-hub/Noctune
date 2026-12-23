@@ -51,6 +51,7 @@
     <string name="history_view_plays">Most played</string>
     <string name="history_view_minutes">Minutes</string>
     <string name="history_stat_plays">%d×</string>
+    <string name="history_stats_empty">Nothing counted yet. A play counts once a track was listened to nearly to its end, from this version on.</string>
     <string name="history_stat_under_minute">&lt;1 min</string>
     <string name="history_stat_minutes">%d min</string>
     <string name="history_stat_hours">%1$d h %2$02d min</string>

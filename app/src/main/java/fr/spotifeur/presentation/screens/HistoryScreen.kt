@@ -66,6 +66,7 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
     val ui = model.ui
     val local by model.listeningHistory.entries.collectAsStateWithLifecycle()
     val listened by model.listeningTime.totals.collectAsStateWithLifecycle()
+    val completed by model.listeningTime.completed.collectAsStateWithLifecycle()
     val saved by model.favorites.collectAsStateWithLifecycle()
     val stable by ui.stablePlayerState.collectAsStateWithLifecycle()
     var entries by remember { mutableStateOf<List<HistoryEntry>?>(null) }
@@ -83,14 +84,15 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
     }
     var view by rememberSaveable { mutableIntStateOf(VIEW_TIMELINE) }
     val timeline = entries.orEmpty()
-    // The tracks with how many times they were played and how long they were really listened to (the time the
-    // player was playing, counted from the version that added it on).
-    val stats = remember(timeline, listened, view) {
-        timeline.groupBy { it.track.id }.values.map { plays ->
-            TrackStat(plays.first().track, plays.size, listened[plays.first().track.id] ?: 0L)
+    // The tracks with how many times they were heard through and how long they were really listened to (the time
+    // the player was playing). Both are counted from the version that added them on.
+    val stats = remember(timeline, listened, completed, view) {
+        timeline.groupBy { it.track.id }.values.map { opened ->
+            val track = opened.first().track
+            TrackStat(track, completed[track.id] ?: 0, listened[track.id] ?: 0L)
         }.let { all ->
             if (view == VIEW_MINUTES) all.filter { it.listenedMs > 0 }.sortedByDescending { it.listenedMs }
-            else all.sortedWith(compareByDescending<TrackStat> { it.plays }.thenByDescending { it.listenedMs })
+            else all.filter { it.plays > 0 }.sortedWith(compareByDescending<TrackStat> { it.plays }.thenByDescending { it.listenedMs })
         }
     }
     val list = if (view == VIEW_TIMELINE) timeline else emptyList()
@@ -151,10 +153,13 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
                 ) {
                     item(key = "history_summary") {
                         Text(
-                            stringResource(R.string.history_summary, timeline.size, formatListened(listened.values.sum())),
+                            stringResource(R.string.history_summary, completed.values.sum(), formatListened(listened.values.sum())),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
                         )
+                    }
+                    if (stats.isEmpty()) item(key = "history_stats_empty") {
+                        Text(stringResource(R.string.history_stats_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
                     }
                     itemsIndexed(stats, key = { _, stat -> "stat:${stat.track.id}" }) { index, stat ->
                         val song = songs[index]

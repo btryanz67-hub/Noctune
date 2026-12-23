@@ -559,7 +559,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { listeningTime.load() }
             player.state.collect { playback ->
                 val track = playback.track
-                listeningTimer.update(if (playback.playing) track?.id else null)
+                listeningTimer.update(if (playback.playing && track != null) "${playback.index}:${track.id}" else null, track?.id, track?.durationMs ?: 0)
                 val position = track?.let { "${playback.index}:${it.id}" }
                 if (position == null) counted = null
                 else if (playback.playing && position != counted) {

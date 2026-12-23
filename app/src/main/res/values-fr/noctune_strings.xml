@@ -51,6 +51,7 @@
     <string name="history_view_plays">Plus écoutés</string>
     <string name="history_view_minutes">Minutes</string>
     <string name="history_stat_plays">%d×</string>
+    <string name="history_stats_empty">Rien de compté pour l\'instant. Une lecture compte quand un morceau est écouté presque jusqu\'à la fin, à partir de cette version.</string>
     <string name="history_stat_under_minute">&lt;1 min</string>
     <string name="history_stat_minutes">%d min</string>
     <string name="history_stat_hours">%1$d h %2$02d min</string>
