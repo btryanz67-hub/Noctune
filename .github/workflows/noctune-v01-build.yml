@@ -1,4 +1,4 @@
-name: Noctune v0.1 - Debug build
+name: Noctune v0.1 - Optimised build
 
 on:
   workflow_dispatch:
@@ -36,13 +36,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build debug and fast APKs without proprietary native runtime
-        run: ./gradlew :app:assembleDebug :app:assembleFast -PnativeRuntime=false --no-daemon
+      - name: Build the optimised (non-debuggable) APK without proprietary native runtime
+        run: ./gradlew :app:assembleFast -PnativeRuntime=false --no-daemon
 
       - name: Verify APK package, alignment and signature before publishing
         run: |
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/fast/app-fast.apk; do
+          for APK in app/build/outputs/apk/fast/app-fast.apk; do
             test -s "$APK"
             "$TOOLS/zipalign" -c -v 4 "$APK"
             "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
@@ -50,14 +50,12 @@ jobs:
             sha256sum "$APK"
           done
 
-      - name: Upload debug APK
+      - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: noctune-v0.1-debug-no-native-runtime
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/fast/*.apk
+          name: noctune-v0.1-optimised-no-native-runtime
+          path: app/build/outputs/apk/fast/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -68,9 +66,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           SHORT="${GITHUB_SHA::7}"
-          cp app/build/outputs/apk/debug/app-debug.apk "Noctune-debug-${SHORT}.apk"
-          cp app/build/outputs/apk/fast/app-fast.apk "Noctune-fast-${SHORT}.apk"
-          gh release create "build-${{ github.run_number }}" "Noctune-debug-${SHORT}.apk" "Noctune-fast-${SHORT}.apk" \
+          cp app/build/outputs/apk/fast/app-fast.apk "Noctune-${SHORT}.apk"
+          gh release create "build-${{ github.run_number }}" "Noctune-${SHORT}.apk" \
             --draft --prerelease --target "$GITHUB_SHA" \
-            --title "Noctune debug build ${{ github.run_number }} (${SHORT})" \
-            --notes "Debug APK (safe to install) and fast APK (not debuggable, smoother) without the Spotify native runtime. Draft release, visible only to the repository owner."
+            --title "Noctune build ${{ github.run_number }} (${SHORT})" \
+            --notes "Optimised APK (not debuggable, smoother) without the Spotify native runtime. Draft release, visible only to the repository owner."

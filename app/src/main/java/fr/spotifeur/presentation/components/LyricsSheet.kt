@@ -324,7 +324,7 @@ fun LyricsSheet(
 
     val context = LocalContext.current
     val appSettings by remember(context) { SettingsStore.get(context).settings }.collectAsStateWithLifecycle()
-    val lyricsGlow = appSettings.lyricsGlow
+    val lyricsGlow = appSettings.lyricsGlowStrength / 100f
 
     // Read lyrics alignment preference internally from DataStore
     val lyricsAlignmentFlow = remember(context) {
@@ -1245,7 +1245,7 @@ fun SyncedLyricsList(
     lyricsAlignment: String = "left",
     showTranslation: Boolean = true,
     showRomanization: Boolean = true,
-    lyricsGlow: Boolean = true,
+    lyricsGlow: Float = 0.6f,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     footer: LazyListScope.() -> Unit = {}
@@ -1430,6 +1430,12 @@ fun SyncedLyricsList(
     }
 }
 
+/** The halo of the sung lyrics: [strength] 0..1 sets how bright and how wide it is. */
+internal fun lyricGlowShadow(strength: Float) = androidx.compose.ui.graphics.Shadow(
+    color = Color.White.copy(alpha = (0.35f + 0.65f * strength).coerceIn(0f, 1f)),
+    blurRadius = 6f + 26f * strength,
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LyricLineRow(
@@ -1444,7 +1450,7 @@ fun LyricLineRow(
     lyricsAlignment: String = "left",
     showTranslation: Boolean = true,
     showRomanization: Boolean = true,
-    lyricsGlow: Boolean = true,
+    lyricsGlow: Float = 0.6f,
     accentColor: Color,
     style: TextStyle,
     modifier: Modifier = Modifier,
@@ -1534,10 +1540,18 @@ fun LyricLineRow(
             "right" -> widthSafeModifier.padding(start = 36.dp)
             else -> widthSafeModifier.padding(end = 36.dp)
         }
+    } else if (!useAnimatedLyrics) {
+        // Room on the open side for the sung line, which is drawn larger than the others and would run out of the screen.
+        when (lyricsAlignment) {
+            "center" -> widthSafeModifier.padding(horizontal = 20.dp)
+            "right" -> widthSafeModifier.padding(start = 32.dp)
+            else -> widthSafeModifier.padding(end = 32.dp)
+        }
     } else {
         widthSafeModifier
     }
-    val animatedModifier = if (useAnimatedLyrics) {
+    // The scale applies in every mode: before, only "animated lyrics" enlarged the sung line.
+    val animatedModifier = if (true) {
         baseModifier
             .graphicsLayer {
                 scaleX = scale
@@ -1607,8 +1621,8 @@ fun LyricLineRow(
                 )
                 Text(
                     text = sanitizedLine,
-                    style = if (lyricsGlow && isCurrentLine) style.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.White, blurRadius = 14f)) else style,
-                    color = if (lyricsGlow && isCurrentLine) Color.White else lineColor,
+                    style = if (lyricsGlow > 0f && isCurrentLine) style.copy(shadow = lyricGlowShadow(lyricsGlow)) else style,
+                    color = if (isCurrentLine) Color.White else lineColor,
                     fontWeight = if (isCurrentLine) FontWeight.Bold else FontWeight.Normal,
                     textAlign = textAlign
                 )
@@ -1676,7 +1690,7 @@ fun LyricLineRow(
                                 useAnimatedLyrics = useAnimatedLyrics,
                                 lyricsGlow = lyricsGlow,
                                 style = style,
-                                highlightedColor = if (lyricsGlow) Color.White else accentColor,
+                                highlightedColor = Color.White,
                                 unhighlightedColor = unhighlightedColor
                             )
                         }
@@ -1720,7 +1734,7 @@ fun LyricWordSpan(
     isPast: Boolean,
     position: Long,
     useAnimatedLyrics: Boolean = false,
-    lyricsGlow: Boolean = true,
+    lyricsGlow: Float = 0.6f,
     style: TextStyle,
     highlightedColor: Color,
     unhighlightedColor: Color,
@@ -1792,7 +1806,7 @@ fun LyricWordSpan(
         )
         Text(
             text = word.word,
-            style = if (lyricsGlow) style.copy(shadow = androidx.compose.ui.graphics.Shadow(Color.White, blurRadius = 12f)) else style,
+            style = if (lyricsGlow > 0f) style.copy(shadow = lyricGlowShadow(lyricsGlow)) else style,
             color = highlightedColor,
             fontWeight = FontWeight.Bold,
             modifier = Modifier

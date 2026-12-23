@@ -322,7 +322,14 @@ private fun AppearanceSettings(model: SpotifeurModel, navController: NavHostCont
         }
         SettingsSection(title = stringResource(R.string.settings_lyrics_screen_section), icon = {}) {
             SwitchSettingItem(stringResource(R.string.settings_big_lyrics_title), stringResource(R.string.settings_big_lyrics_subtitle), s.bigLyrics, { v -> update { it.copy(bigLyrics = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
-            SwitchSettingItem(stringResource(R.string.settings_lyrics_glow_title), stringResource(R.string.settings_lyrics_glow_subtitle), s.lyricsGlow, { v -> update { it.copy(lyricsGlow = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
+            SliderSettingsItem(
+                label = stringResource(R.string.settings_lyrics_glow_title),
+                value = s.lyricsGlowStrength.toFloat(),
+                valueRange = 0f..100f,
+                steps = 0,
+                onValueChange = { v -> update { it.copy(lyricsGlowStrength = v.toInt()) } },
+                valueText = { "${it.toInt()}%" },
+            )
             SwitchSettingItem(stringResource(R.string.settings_immersive_lyrics_title), stringResource(R.string.settings_immersive_lyrics_subtitle), s.immersiveLyrics, { v -> update { it.copy(immersiveLyrics = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
             SwitchSettingItem(stringResource(R.string.settings_lyrics_fallback_title), stringResource(R.string.settings_lyrics_fallback_subtitle), s.lyricsFallback, { v -> update { it.copy(lyricsFallback = v) } }, leadingIcon = { Icon(painterResource(R.drawable.rounded_lyrics_24), null, tint = MaterialTheme.colorScheme.secondary) })
         }

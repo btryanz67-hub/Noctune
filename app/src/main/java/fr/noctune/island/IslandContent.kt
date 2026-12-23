@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -160,7 +161,9 @@ private fun IslandScrollingLyric(
         }
     }
 
-    val translation = -(textWidthPx - viewportWidthPx).coerceAtLeast(0f) * progress.floatValue
+    // One line when it must scroll, up to [maxLines] while it fits. The scrolling text gets the width it needs: inside the
+    // capsule's width it would be clipped to it and the part beyond could never slide into view.
+    var scrolling by remember(text) { mutableStateOf(maxLines == 1) }
     Box(
         modifier = modifier
             .onSizeChanged { viewportWidthPx = it.width.toFloat() }
@@ -172,16 +175,23 @@ private fun IslandScrollingLyric(
             color = Color.White,
             fontSize = fontSize.sp,
             fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = maxLines,
-            softWrap = maxLines > 1,
-            overflow = TextOverflow.Clip,
+            maxLines = if (scrolling) 1 else maxLines,
+            softWrap = !scrolling,
+            overflow = if (scrolling) TextOverflow.Visible else TextOverflow.Clip,
             lineHeight = (fontSize + 3).sp,
             onTextLayout = { layout ->
+                if (!scrolling && layout.hasVisualOverflow) scrolling = true
                 var widest = 0f
                 for (line in 0 until layout.lineCount) widest = maxOf(widest, layout.getLineRight(line) - layout.getLineLeft(line))
                 textWidthPx = widest
             },
-            modifier = Modifier.graphicsLayer { translationX = translation },
+            modifier = if (scrolling) {
+                Modifier.wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer {
+                    // Rest a moment at the start and at the end of the line, move in between.
+                    val moved = ((progress.floatValue - 0.15f) / 0.7f).coerceIn(0f, 1f)
+                    translationX = -(textWidthPx - viewportWidthPx).coerceAtLeast(0f) * moved
+                }
+            } else Modifier,
         )
     }
 }
