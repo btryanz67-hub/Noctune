@@ -5,7 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.stickyHeader
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -240,7 +239,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                             onRegion = { trendingRegion = it },
                             onRefresh = { model.refreshTrending(force = true) },
                             ui = ui,
-                            title = stringResource(R.string.home_trending),
+                            title = shelfTitles.getValue(HomeShelf.TRENDING),
                             onLongPress = showOptions,
                             open = open,
                         )
