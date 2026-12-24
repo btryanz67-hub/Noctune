@@ -22,9 +22,19 @@ data class LocalModel(
     @StringRes val description: Int,
 )
 
+/** Why the system's download manager paused a download, as far as it tells. */
+enum class PauseReason { None, Queued, Retry, Network, Wifi, Unknown }
+
 sealed interface ModelStatus {
     data object Missing : ModelStatus
-    data class Downloading(val percent: Int, val waiting: Boolean) : ModelStatus
+    /** [waiting]: the system paused it, for [why]. [stalled]: no byte arrived for half a minute. */
+    data class Downloading(
+        val percent: Int,
+        val waiting: Boolean,
+        val why: PauseReason = PauseReason.None,
+        val bytesPerSecond: Long = 0,
+        val stalled: Boolean = false,
+    ) : ModelStatus
     data object Ready : ModelStatus
     data class Failed(val reason: String) : ModelStatus
 }
@@ -65,38 +75,69 @@ class LocalModels(context: Context) {
         return if (status(model) == ModelStatus.Ready) file(model) else null
     }
 
+    // Per model: when and at how many bytes the speed was last measured, the speed, and when bytes last arrived.
+    private val samples = HashMap<String, Pair<Long, Long>>()
+    private val speeds = HashMap<String, Long>()
+    private val progressAt = HashMap<String, Pair<Long, Long>>()
+
     fun status(model: LocalModel): ModelStatus {
         val file = file(model) ?: return ModelStatus.Failed("No storage available")
         val key = "dl_${model.id}"
         val id = prefs.getLong(key, -1L)
         if (id >= 0) {
+            // A failed query is not a vanished download: keep what is known and ask again next time.
             val cursor = runCatching { manager.query(DownloadManager.Query().setFilterById(id)) }.getOrNull()
-            var finished = false
-            cursor?.use { c ->
-                if (c.moveToFirst()) {
-                    val state = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                    val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                    val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                    when (state) {
-                        DownloadManager.STATUS_SUCCESSFUL -> {
-                            prefs.edit().remove(key).putBoolean("ok_${model.id}", true).apply()
-                            finished = true
+                ?: return ModelStatus.Downloading(0, waiting = true, why = PauseReason.Unknown)
+            var known = false
+            cursor.use { c ->
+                if (!c.moveToFirst()) return@use
+                known = true
+                val state = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                val reason = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
+                when (state) {
+                    DownloadManager.STATUS_SUCCESSFUL -> {
+                        prefs.edit().remove(key).putBoolean("ok_${model.id}", true).apply()
+                        samples.remove(model.id); speeds.remove(model.id); progressAt.remove(model.id)
+                    }
+                    DownloadManager.STATUS_FAILED -> {
+                        val text = "code $reason"
+                        prefs.edit().remove(key).putString("fail_${model.id}", text).apply()
+                        file.delete()
+                        return ModelStatus.Failed(text)
+                    }
+                    else -> {
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        val sample = samples[model.id]
+                        if (sample == null) samples[model.id] = now to done
+                        else if (now - sample.first >= 900) {
+                            speeds[model.id] = ((done - sample.second).coerceAtLeast(0) * 1000 / (now - sample.first))
+                            samples[model.id] = now to done
                         }
-                        DownloadManager.STATUS_FAILED -> {
-                            val reason = "code " + c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON))
-                            prefs.edit().remove(key).putString("fail_${model.id}", reason).apply()
-                            file.delete()
-                            return ModelStatus.Failed(reason)
-                        }
-                        else -> return ModelStatus.Downloading(
+                        val last = progressAt[model.id]
+                        if (last == null || done != last.second) progressAt[model.id] = now to done
+                        val stalled = now - (progressAt[model.id]?.first ?: now) > 30_000
+                        val paused = state == DownloadManager.STATUS_PAUSED
+                        return ModelStatus.Downloading(
                             if (total > 0) (done * 100 / total).toInt().coerceIn(0, 100) else 0,
-                            waiting = state == DownloadManager.STATUS_PAUSED || state == DownloadManager.STATUS_PENDING,
+                            waiting = paused || state == DownloadManager.STATUS_PENDING,
+                            why = when {
+                                state == DownloadManager.STATUS_PENDING -> PauseReason.Queued
+                                !paused -> PauseReason.None
+                                reason == DownloadManager.PAUSED_WAITING_TO_RETRY -> PauseReason.Retry
+                                reason == DownloadManager.PAUSED_WAITING_FOR_NETWORK -> PauseReason.Network
+                                reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI -> PauseReason.Wifi
+                                else -> PauseReason.Unknown
+                            },
+                            bytesPerSecond = speeds[model.id] ?: 0,
+                            stalled = stalled,
                         )
                     }
                 }
             }
             // The system dropped the record: cancelled from its notification, or its data cleared.
-            if (!finished) prefs.edit().remove(key).apply()
+            if (!known) prefs.edit().remove(key).apply()
         }
         prefs.getString("fail_${model.id}", null)?.let { return ModelStatus.Failed(it) }
         val complete = prefs.getBoolean("ok_${model.id}", false) && file.exists() && file.length() > model.sizeMb * 900_000L
@@ -106,6 +147,7 @@ class LocalModels(context: Context) {
     fun download(model: LocalModel) {
         val file = file(model) ?: return
         remove(model)
+        samples.remove(model.id); speeds.remove(model.id); progressAt.remove(model.id)
         prefs.edit().remove("fail_${model.id}").putBoolean("ok_${model.id}", false).apply()
         val request = DownloadManager.Request(Uri.parse(model.url))
             .setTitle("Noctune · ${model.name}")

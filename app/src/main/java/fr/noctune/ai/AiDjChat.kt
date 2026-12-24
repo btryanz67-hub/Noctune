@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -201,7 +202,8 @@ private fun AiDjSettingsSheet(dj: AiDj, config: AiDjConfig, onDismiss: () -> Uni
     var key by remember { mutableStateOf(config.apiKey) }
     var model by remember { mutableStateOf(config.model) }
     var url by remember { mutableStateOf(config.baseUrl) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // The theme's surfaces can be translucent; the sheet sits over the conversation and must not show it through.
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 1f)) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -215,6 +217,14 @@ private fun AiDjSettingsSheet(dj: AiDj, config: AiDjConfig, onDismiss: () -> Uni
             OutlinedTextField(url, { url = it; config.baseUrl = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.ai_dj_url)) })
         }
     }
+}
+
+private fun pauseText(why: PauseReason): Int = when (why) {
+    PauseReason.Queued -> R.string.ai_dj_local_why_queued
+    PauseReason.Retry -> R.string.ai_dj_local_why_retry
+    PauseReason.Network -> R.string.ai_dj_local_why_network
+    PauseReason.Wifi -> R.string.ai_dj_local_why_wifi
+    else -> R.string.ai_dj_local_why_unknown
 }
 
 /** The models that can be downloaded: pick one, or none to keep the DJ on its rules; downloads go on when the app is left. */
@@ -240,11 +250,16 @@ private fun LocalModelsSection(models: LocalModels) {
                     when (status) {
                         is ModelStatus.Downloading -> {
                             LinearProgressIndicator(progress = { status.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                            val speed = android.text.format.Formatter.formatShortFileSize(LocalContext.current, status.bytesPerSecond)
                             Text(
-                                stringResource(if (status.waiting) R.string.ai_dj_local_waiting else R.string.ai_dj_local_downloading, status.percent),
+                                if (status.waiting) stringResource(R.string.ai_dj_local_paused, status.percent, stringResource(pauseText(status.why)))
+                                else stringResource(R.string.ai_dj_local_downloading, status.percent, speed),
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            TextButton(onClick = { models.remove(model); if (selected == model.id) selected = "" }) { Text(stringResource(R.string.ai_dj_local_cancel)) }
+                            Row {
+                                TextButton(onClick = { models.remove(model); if (selected == model.id) selected = "" }) { Text(stringResource(R.string.ai_dj_local_cancel)) }
+                                if (status.stalled) TextButton(onClick = { models.download(model) }) { Text(stringResource(R.string.ai_dj_local_restart)) }
+                            }
                         }
                         ModelStatus.Ready -> TextButton(onClick = { models.remove(model); if (selected == model.id) selected = "" }) { Text(stringResource(R.string.ai_dj_local_delete)) }
                         else -> {

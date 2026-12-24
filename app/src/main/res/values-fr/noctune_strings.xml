@@ -82,8 +82,14 @@
     <string name="ai_dj_local_download">Télécharger</string>
     <string name="ai_dj_local_cancel">Annuler</string>
     <string name="ai_dj_local_delete">Supprimer le fichier</string>
-    <string name="ai_dj_local_downloading">Téléchargement… %d %%</string>
-    <string name="ai_dj_local_waiting">En attente d\'une connexion… %d %%</string>
+    <string name="ai_dj_local_downloading">Téléchargement… %1$d %% · %2$s/s</string>
+    <string name="ai_dj_local_paused">En pause à %1$d %% : %2$s</string>
+    <string name="ai_dj_local_restart">Relancer</string>
+    <string name="ai_dj_local_why_queued">mis en file par le système</string>
+    <string name="ai_dj_local_why_retry">le serveur a coupé la connexion, le système réessaie tout seul</string>
+    <string name="ai_dj_local_why_network">aucun réseau utilisable pour l\'application (vérifiez le Wi-Fi, le VPN et les données en arrière-plan)</string>
+    <string name="ai_dj_local_why_wifi">en attente du Wi-Fi</string>
+    <string name="ai_dj_local_why_unknown">mis en pause par le système</string>
     <string name="ai_dj_local_failed">Échec du téléchargement (%s)</string>
     <string name="ai_model_light">Plus petit et plus rapide à charger. Suffisant pour la plupart des demandes.</string>
     <string name="ai_model_precise">Le même modèle, plus précis : comprend mieux les phrases inhabituelles, charge plus lentement, utilise plus de mémoire.</string>

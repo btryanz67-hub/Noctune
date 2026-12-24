@@ -55,6 +55,7 @@ import kotlin.math.roundToInt
 class IslandController(private val context: Context, private val player: Player) : IslandActions {
     /** A failure in the island must never take the player down: it is written to the diagnostics and the island stays off. */
     private var failed = false
+    private val uiPrefs by lazy { context.getSharedPreferences("ui_settings", android.content.Context.MODE_PRIVATE) }
     private var started = false
     private fun fail(area: String, error: Throwable) {
         failed = true
@@ -183,7 +184,7 @@ class IslandController(private val context: Context, private val player: Player)
         lyricsJob = scope.launch {
             if (!store.settings.value.islandLyrics) return@launch
             val song = musicOf(item).toSong()
-            val found = lyricsRepository.cached(id) ?: if (store.settings.value.lyricsFallback) {
+            val found = lyricsRepository.cachedFor(song) ?: if (store.settings.value.lyricsFallback) {
                 runCatching { lyricsRepository.auto(song).best }.getOrNull()?.also { lyricsRepository.store(id, it.raw, it.provider.key, false) }?.lyrics
             } else null
             if (trackId == id) lyrics = found
@@ -211,10 +212,14 @@ class IslandController(private val context: Context, private val player: Player)
             updateDuration()
             val lines = lyrics?.synced
             state.lyricLine = if (lines.isNullOrEmpty()) "" else {
-                val index = resolveCurrentLineIndex(lines, state.positionMs)
+                // The sync offset set for this song in the lyrics sheet, so both show the same line at the same moment.
+                val offset = trackId?.let { uiPrefs.getInt("lyrics_offset_$it", 0) } ?: 0
+                val index = resolveCurrentLineIndex(lines, (state.positionMs + offset).coerceAtLeast(0L))
                 val current = lines.getOrNull(index)
-                state.lyricLineStartMs = current?.time?.toLong() ?: 0L
-                state.lyricLineEndMs = lines.getOrNull(index + 1)?.time?.toLong() ?: (state.lyricLineStartMs + 4000L)
+                val start = current?.time?.toLong() ?: 0L
+                // The line's times are kept in player time, which is what the sweep over the letters is measured against.
+                state.lyricLineStartMs = start - offset
+                state.lyricLineEndMs = (lines.getOrNull(index + 1)?.time?.toLong() ?: (start + 4000L)) - offset
                 current?.line.orEmpty().trim()
             }
         }

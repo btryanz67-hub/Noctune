@@ -51,6 +51,8 @@ fun Lyrics.quality(): Int = when {
     else -> 0
 }
 
+private const val GRACE_MS = 1_200L
+
 data class LyricsSearchResult(val record: LrcLibRecord, val lyrics: Lyrics, val rawLyrics: String)
 
 /**
@@ -124,22 +126,55 @@ class LyricsRepository(context: Context) {
     }
 
     /**
-     * Asks every provider at once and keeps the best answer: word by word first, then line by line, then
-     * plain text, the provider order breaking ties. Also reports what each provider had.
+     * Asks every provider at once and keeps the best answer. An answer whose timing cannot belong to the song (a line
+     * after its end, or lines that stop long before it) is dropped: it is another version of the song. Among the rest,
+     * word by word beats line by line beats plain text, and answers that agree with each other on when the lyrics
+     * start and end beat a lone one; the provider order breaks ties. Also reports what each provider had.
      */
     suspend fun auto(song: Song, stopAtWordByWord: Boolean = true): AutoLyrics = coroutineScope {
-        // Every provider runs at once. With [stopAtWordByWord] the first word-by-word answer ends the wait and the
-        // providers still running are cancelled: nothing beats it, so there is no reason to keep the song waiting.
         val results = kotlinx.coroutines.channels.Channel<Pair<LyricsProvider, ProviderLyrics?>>(LyricsProvider.entries.size)
-        val jobs = LyricsProvider.entries.map { provider -> launch { results.send(provider to fromProvider(provider, song)) } }
-        val answers = mutableListOf<Pair<LyricsProvider, ProviderLyrics?>>()
-        while (answers.size < jobs.size) {
-            val answer = results.receive()
-            answers += answer
-            if (stopAtWordByWord && answer.second?.lyrics?.quality() == 3) { jobs.forEach { it.cancel() }; break }
+        val jobs = LyricsProvider.entries.map { provider ->
+            launch { results.send(provider to fromProvider(provider, song)?.takeIf { fits(it.lyrics, song.duration) }) }
         }
-        val best = answers.mapNotNull { it.second }.maxWithOrNull(compareBy<ProviderLyrics> { it.lyrics.quality() * 10 - it.provider.ordinal })
+        val answers = mutableListOf<Pair<LyricsProvider, ProviderLyrics?>>()
+        // The first word-by-word answer starts a short grace period: the others still running get a moment to confirm
+        // it or to disagree, then the rest are cancelled instead of keeping the song waiting.
+        var deadline = Long.MAX_VALUE
+        while (answers.size < jobs.size) {
+            val answer = if (deadline == Long.MAX_VALUE) results.receive()
+            else kotlinx.coroutines.withTimeoutOrNull((deadline - System.currentTimeMillis()).coerceAtLeast(1)) { results.receive() } ?: break
+            answers += answer
+            if (stopAtWordByWord && deadline == Long.MAX_VALUE && answer.second?.lyrics?.quality() == 3) deadline = System.currentTimeMillis() + GRACE_MS
+        }
+        jobs.forEach { it.cancel() }
+        val found = answers.mapNotNull { it.second }
+        val timed = found.filter { !it.lyrics.synced.isNullOrEmpty() }
+        fun agrees(a: ProviderLyrics, b: ProviderLyrics): Boolean {
+            val x = a.lyrics.synced!!; val y = b.lyrics.synced!!
+            return kotlin.math.abs(x.first().time - y.first().time) <= 1_500 && kotlin.math.abs(x.last().time - y.last().time) <= 4_000
+        }
+        val best = found.maxWithOrNull(compareBy<ProviderLyrics> { candidate ->
+            val agreeing = if (candidate.lyrics.synced.isNullOrEmpty()) 0 else timed.count { it !== candidate && agrees(candidate, it) }
+            agreeing * 12 + candidate.lyrics.quality() * 10 - candidate.provider.ordinal
+        })
         AutoLyrics(best, answers.associate { (provider, found) -> provider to (found?.lyrics?.quality() ?: 0) })
+    }
+
+    /**
+     * True when the lyrics can belong to a song [durationMs] long. Timed lyrics fit when no line starts after the
+     * song ended and, for songs over 90 s, the lines reach at least 40% in. Plain text and unknown lengths always fit.
+     */
+    fun fits(lyrics: Lyrics, durationMs: Long): Boolean {
+        val lines = lyrics.synced
+        if (lines.isNullOrEmpty() || durationMs <= 0) return true
+        val last = lines.maxOf { it.time }.toLong()
+        return last <= durationMs + 3_000 && (durationMs < 90_000 || last >= durationMs * 0.4)
+    }
+
+    /** The saved lyrics when they fit the song: older answers of a wrong version are dropped. Lyrics picked by hand stay. */
+    suspend fun cachedFor(song: Song): Lyrics? {
+        val saved = cached(song.id) ?: return null
+        return if (fits(saved, song.duration) || source(song.id)?.manual == true) saved else null
     }
 
     suspend fun search(title: String, artist: String?): List<LyricsSearchResult> {

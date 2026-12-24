@@ -703,7 +703,7 @@ class PlayerViewModel(val model: SpotifeurModel, private val scope: CoroutineSco
         mutableLyrics.value = LyricsState(song.id, loading = true, offset = offset)
         rememberSource(song.id) { it.copy(loading = true) }
         lyricsJob = scope.launch {
-            val saved = lyricsRepository.cached(song.id)
+            val saved = lyricsRepository.cachedFor(song)
             val lyrics = if (saved != null) {
                 val source = lyricsRepository.source(song.id)
                 rememberSource(song.id) { m -> m.copy(active = source,
