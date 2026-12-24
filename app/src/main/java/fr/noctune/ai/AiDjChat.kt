@@ -80,6 +80,8 @@ fun AiDjChat(dj: AiDj, config: AiDjConfig, onDismiss: () -> Unit) {
     // Welcome, then the suggestions while nothing was said yet, then the lines, then the DJ at work.
     val rows = 1 + (if (state.messages.isEmpty()) 1 else 0) + state.messages.size + (if (state.working) 1 else 0)
     LaunchedEffect(rows) { list.animateScrollToItem(rows - 1) }
+    // The on-device model, if one is chosen, loads while the listener types.
+    LaunchedEffect(Unit) { dj.llm.warmUp() }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

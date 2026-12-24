@@ -208,8 +208,8 @@ class AiDj(
         }
     }
 
-    private fun pickSession(request: String, number: Int): List<Music> {
-        val rules = { picker.pick(intent, managed.toSet(), SESSION_SIZE).also { mutable.update { s -> s.copy(note = intent.summary()) } } }
+    private suspend fun pickSession(request: String, number: Int): List<Music> {
+        val rules: suspend () -> List<Music> = { picker.pick(intent, managed.toSet(), SESSION_SIZE).also { mutable.update { s -> s.copy(note = intent.summary()) } } }
         // With a key the cloud model reads the request freely; without one, or when it fails, the filters do.
         if (!config.ready) return rules()
         return runCatching { pickWithModel(request, number) }.getOrNull()?.takeIf { it.size >= 2 } ?: rules()

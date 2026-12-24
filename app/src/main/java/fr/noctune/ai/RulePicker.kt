@@ -5,6 +5,10 @@ import fr.spotifeur.data.ListeningTimeStore
 import fr.spotifeur.data.Music
 import fr.spotifeur.data.MusicKind
 import fr.spotifeur.data.youtube.YouTubeMusic
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 
 /** What a request asks for, read with plain rules: no AI service and no download. */
 data class Intent(
@@ -83,32 +87,39 @@ object RequestParser {
 }
 
 /**
- * Picks a session of songs for an [Intent] from YouTube Music searches, with no AI service: one search per language
- * (or per artist, genre, mood), the songs the listener skips or already heard pushed back, the artists they play
- * most pushed forward, and the languages taken in turn.
+ * Picks a session of songs for an [Intent] from YouTube Music searches, with no AI service: the searches for every
+ * language, artist, genre or mood run together; real releases (those with an album) come before loose uploads, the
+ * order of the search is kept, the songs the listener skips or already heard are pushed back, the artists they play
+ * most are pushed forward, and the languages are taken in turn.
  */
 class RulePicker(private val history: ListeningHistoryStore, private val time: ListeningTimeStore) {
-    fun pick(intent: Intent, already: Set<String>, size: Int): List<Music> {
+    suspend fun pick(intent: Intent, already: Set<String>, size: Int): List<Music> = coroutineScope {
         val heard = time.completed.value
         val entries = history.entries.value
         val favourite = entries.groupBy { it.track.subtitle }.mapValues { (_, plays) -> plays.sumOf { (heard[it.track.id] ?: 0) * 2 + 1 } }
             .entries.sortedByDescending { it.value }.take(20).map { it.key.lowercase() }.toSet()
         val skippedArtists = entries.groupBy { it.track.id }.filter { (id, plays) -> plays.size >= 2 && (heard[id] ?: 0) == 0 }
             .values.map { it.first().track.subtitle.lowercase() }.toSet()
-        val modifiers = listOf("", "terbaru", "terpopuler", "hits", "2025", "best", "viral").shuffled()
         val flavour = (intent.genres + intent.moods).joinToString(" ")
         val queries: List<String> = when {
-            intent.artist != null && intent.languages.isEmpty() -> listOf("${intent.artist} $flavour".trim(), "${intent.artist} ${modifiers[0]}".trim())
-            intent.languages.isNotEmpty() -> intent.languages.map { "$it $flavour ${modifiers[0]}".replace(Regex("\\s+"), " ").trim() }
-            flavour.isNotBlank() -> listOf("$flavour songs ${modifiers[0]}".trim(), "$flavour hits ${modifiers[1]}".trim())
-            else -> listOf("top hits ${modifiers[0]}".trim())
+            intent.artist != null && intent.languages.isEmpty() -> listOf("${intent.artist} $flavour".trim())
+            intent.languages.isNotEmpty() -> intent.languages.map { "$it $flavour".replace(Regex("\\s+"), " ").trim() }
+            flavour.isNotBlank() -> listOf("$flavour songs".trim())
+            else -> listOf("top hits")
         }
-        val pools = queries.map { query ->
-            val extra = if (intent.languages.isNotEmpty()) "${query} ${modifiers[1]}".trim() else null
-            (listOfNotNull(query, extra)).flatMap { runCatching { YouTubeMusic.searchSongs(it) }.getOrDefault(emptyList()) }
-                .filter { it.kind == MusicKind.Track && it.id !in already && isSong(it) }
-                .distinctBy { it.id }
-                .sortedByDescending { score(it, favourite, skippedArtists) }
+        // Each query is searched plainly and with one extra word, for more songs and some variety between sessions.
+        val searches = queries.flatMapIndexed { pool, query ->
+            val extra = (if (query.startsWith("lagu")) listOf("terbaru", "populer") else listOf("new", "popular")).random()
+            listOf(pool to query, pool to "$query $extra")
+        }
+        val results = searches.map { (pool, text) ->
+            async(Dispatchers.IO) { pool to runCatching { YouTubeMusic.searchSongs(text) }.getOrDefault(emptyList()) }
+        }.awaitAll()
+        val pools = queries.indices.map { pool ->
+            results.filter { it.first == pool }.flatMap { (_, songs) ->
+                songs.filter { it.kind == MusicKind.Track && it.id !in already && isSong(it) }
+                    .mapIndexed { index, song -> song to score(song, index, favourite, skippedArtists) }
+            }.sortedByDescending { it.second }.map { it.first }.distinctBy { it.id }
         }
         // Round-robin over the pools: language one, language two, language one...
         val picked = LinkedHashMap<String, Music>()
@@ -122,17 +133,28 @@ class RulePicker(private val history: ListeningHistoryStore, private val time: L
                 pool.getOrNull(cursors[index])?.let { picked[it.id] = it; cursors[index]++; progressed = true }
             }
         }
-        return picked.values.toList()
+        picked.values.toList()
     }
 
-    // Long mixes and compilations are not songs: titles that say so, or lengths of nine minutes and more.
-    private fun isSong(music: Music): Boolean =
-        (music.durationMs == 0 || music.durationMs in 60_000..540_000) &&
-            !Regex("(?i)\\b(playlist|mix|hours?|jam|full album|compilation|top \\d+|non ?stop)\\b").containsMatchIn(music.title)
+    // Titles that name a list or a long mix, never one song.
+    private val listWords = Regex("(?i)\\b(playlist|mix|full album|compilation|non ?stop|hours?)\\b")
+    // Words of loose uploads: sound clips, "top 10" lists, karaoke and the like.
+    private val looseWords = Regex("(?i)\\b(top|list|best|hits?|collection|sounds?|noise|sfx|asmr|ringtone|loop|karaoke|reaction|tutorial)\\b")
 
-    private fun score(music: Music, favourite: Set<String>, skipped: Set<String>): Double {
+    /** A song, not a list, a clip or a long video. A loose upload (no album) must also look like a song in length and title. */
+    private fun isSong(music: Music): Boolean {
+        if (music.subtitle.isBlank()) return false
+        if (music.durationMs != 0 && music.durationMs !in 60_000..540_000) return false
+        if (listWords.containsMatchIn(music.title)) return false
+        if (music.album.isBlank() && (music.durationMs !in 120_000..420_000 || looseWords.containsMatchIn(music.title))) return false
+        return true
+    }
+
+    private fun score(music: Music, index: Int, favourite: Set<String>, skipped: Set<String>): Double {
         val artist = music.subtitle.lowercase()
-        var value = Math.random() * 2
+        // The search's own order is the base, so the best matches stay in front; a little chance varies the sessions.
+        var value = -index * 0.15 + Math.random() * 0.8
+        value += if (music.album.isNotBlank()) 1.5 else -3.0
         if (favourite.any { artist.contains(it) || it.contains(artist) }) value += 2
         if (skipped.any { artist.contains(it) }) value -= 5
         return value

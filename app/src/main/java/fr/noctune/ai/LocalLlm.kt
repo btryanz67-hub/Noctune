@@ -7,7 +7,12 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.SamplerConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -27,27 +32,70 @@ class LocalLlm(context: Context) {
     /** True when a model is selected and downloaded completely. */
     val enabled: Boolean get() = models.readyFile() != null
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var engine: Engine? = null
+    private var engineFile: String? = null
+    private var idle: Job? = null
+
+    /** Loads the model ahead of the first request, so that request does not wait for it. */
+    suspend fun warmUp() {
+        val file = models.readyFile() ?: return
+        mutex.withLock { withContext(Dispatchers.Default) { runCatching { engineFor(file) } } }
+        scheduleClose()
+    }
+
     /** Reads [request] with the model; what the plain rules found in it ([rules]) wins where they found something. */
-    suspend fun understand(request: String, rules: Intent): Result<Intent> = mutex.withLock {
-        withContext(Dispatchers.Default) {
-            runCatching {
-                val file = models.readyFile() ?: throw IllegalStateException("No model is ready.")
-                merge(parse(infer(file, request)), rules, request)
+    suspend fun understand(request: String, rules: Intent): Result<Intent> {
+        val result = mutex.withLock {
+            withContext(Dispatchers.Default) {
+                runCatching {
+                    val file = models.readyFile() ?: throw IllegalStateException("No model is ready.")
+                    try {
+                        merge(parse(infer(file, request)), rules, request)
+                    } catch (failure: Throwable) {
+                        // A broken engine is dropped; the next request loads a fresh one.
+                        closeEngine()
+                        throw failure
+                    }
+                }
             }
+        }
+        scheduleClose()
+        return result
+    }
+
+    // The engine stays loaded for a few minutes after use: loading takes seconds, a model in memory costs hundreds of MB.
+    private fun engineFor(model: File): Engine {
+        engine?.let { if (engineFile == model.path) return it }
+        closeEngine()
+        val created = Engine(EngineConfig(modelPath = model.path, backend = Backend.CPU(), cacheDir = app.cacheDir.path))
+        created.initialize()
+        engine = created
+        engineFile = model.path
+        return created
+    }
+
+    private fun closeEngine() {
+        engine?.let { runCatching { it.close() } }
+        engine = null
+        engineFile = null
+    }
+
+    private fun scheduleClose() {
+        idle?.cancel()
+        idle = scope.launch {
+            delay(IDLE_MS)
+            mutex.withLock { closeEngine() }
         }
     }
 
-    // The engine is loaded for one request and closed again: a model in memory costs hundreds of MB of RAM.
     private fun infer(model: File, request: String): String {
-        Engine(EngineConfig(modelPath = model.path, backend = Backend.CPU(), cacheDir = app.cacheDir.path)).use { engine ->
-            engine.initialize()
-            val config = ConversationConfig(
-                systemInstruction = Contents.of(PROMPT),
-                samplerConfig = SamplerConfig(topK = 5, topP = 0.9, temperature = 0.2),
-            )
-            engine.createConversation(config).use { conversation ->
-                return conversation.sendMessage("$request /no_think").toString()
-            }
+        val config = ConversationConfig(
+            systemInstruction = Contents.of(PROMPT),
+            samplerConfig = SamplerConfig(topK = 5, topP = 0.9, temperature = 0.2),
+        )
+        engineFor(model).createConversation(config).use { conversation ->
+            return conversation.sendMessage("$request /no_think").toString()
         }
     }
 
@@ -90,6 +138,7 @@ class LocalLlm(context: Context) {
     }
 
     private companion object {
+        const val IDLE_MS = 3 * 60_000L
         const val PROMPT = """You turn a music listener's request into search filters. The request may be in any language.
 Answer with one JSON object only, no other text:
 {"languages": [], "genres": [], "moods": [], "artist": "", "command": ""}
