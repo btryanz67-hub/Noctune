@@ -19,6 +19,9 @@ data class Intent(
     val isOnlyCommand get() = command != null && languages.isEmpty() && genres.isEmpty() && moods.isEmpty() && artist == null
 }
 
+/** What was understood, for the screen. */
+fun Intent.summary(): String = (languages + genres + moods + listOfNotNull(artist)).joinToString(" · ")
+
 enum class Command { SKIP, PAUSE, RESUME, VOLUME_UP, VOLUME_DOWN, STOP }
 
 object RequestParser {

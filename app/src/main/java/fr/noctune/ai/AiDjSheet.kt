@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +71,7 @@ fun AiDjSheet(dj: AiDj, config: AiDjConfig, onDismiss: () -> Unit) {
             )
             state.picked.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             state.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+            LocalModelsSection(dj.llm.models)
             TextButton(onClick = { settingsOpen = !settingsOpen }) { Text(stringResource(R.string.ai_dj_connection)) }
             if (settingsOpen) {
                 Text(stringResource(R.string.ai_dj_key_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -76,5 +80,48 @@ fun AiDjSheet(dj: AiDj, config: AiDjConfig, onDismiss: () -> Unit) {
                 OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(stringResource(R.string.ai_dj_url)) })
             }
         }
+    }
+}
+
+/** The models that can be downloaded: pick one, or none to keep the DJ on its rules; downloads go on when the app is left. */
+@Composable
+private fun LocalModelsSection(models: LocalModels) {
+    val statuses by models.statuses().collectAsStateWithLifecycle(emptyMap())
+    var selected by remember { mutableStateOf(models.selected) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        HorizontalDivider()
+        Text(stringResource(R.string.ai_dj_local_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.ai_dj_local_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = selected.isEmpty(), onClick = { selected = ""; models.selected = "" })
+            Text(stringResource(R.string.ai_dj_local_none), style = MaterialTheme.typography.bodyMedium)
+        }
+        models.catalog.forEach { model ->
+            val status = statuses[model.id] ?: ModelStatus.Missing
+            val ready = status == ModelStatus.Ready
+            Row(verticalAlignment = Alignment.Top) {
+                RadioButton(selected = selected == model.id, enabled = ready, onClick = { selected = model.id; models.selected = model.id })
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${model.name} · ${model.sizeMb} MB", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(stringResource(model.description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when (status) {
+                        is ModelStatus.Downloading -> {
+                            LinearProgressIndicator(progress = { status.percent / 100f }, modifier = Modifier.fillMaxWidth())
+                            Text(
+                                stringResource(if (status.waiting) R.string.ai_dj_local_waiting else R.string.ai_dj_local_downloading, status.percent),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = { models.remove(model); if (selected == model.id) selected = "" }) { Text(stringResource(R.string.ai_dj_local_cancel)) }
+                        }
+                        ModelStatus.Ready -> TextButton(onClick = { models.remove(model); if (selected == model.id) selected = "" }) { Text(stringResource(R.string.ai_dj_local_delete)) }
+                        else -> {
+                            (status as? ModelStatus.Failed)?.let { Text(stringResource(R.string.ai_dj_local_failed, it.reason), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                            OutlinedButton(onClick = { models.download(model) }) { Text(stringResource(R.string.ai_dj_local_download)) }
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
     }
 }

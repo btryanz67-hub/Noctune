@@ -71,6 +71,7 @@ class AiDj(
     private val player: SpotifyPlayer,
     private val history: ListeningHistoryStore,
     private val time: ListeningTimeStore,
+    val llm: LocalLlm,
     private val playQueue: (List<Music>) -> Unit,
 ) {
     private val picker = RulePicker(history, time)
@@ -82,6 +83,8 @@ class AiDj(
     /** The player takes a moment to show a queue just sent to it; until then what it shows is not the DJ's to judge. */
     private var graceUntil = 0L
     private var retryAt = 0L
+    /** What the listener asked for, read once at the start and kept for every following session. */
+    private var intent = Intent()
 
     init {
         scope.launch {
@@ -102,11 +105,29 @@ class AiDj(
         val text = request.trim()
         if (text.isBlank()) return
         config.lastRequest = text
-        val intent = RequestParser.parse(text)
-        if (intent.isOnlyCommand) { run(intent.command!!); return }
-        managed.clear(); playedThisRun.clear()
-        mutable.value = AiDjState(active = true, working = true, request = text, session = 0)
-        next(first = true)
+        val quick = RequestParser.parse(text)
+        if (quick.isOnlyCommand) { run(quick.command!!); return }
+        job?.cancel()
+        val smart = llm.enabled
+        mutable.update { it.copy(working = true, error = null, request = text, note = if (smart) context.getString(fr.spotifeur.R.string.ai_dj_reading) else "") }
+        job = scope.launch {
+            try {
+                var understood = quick
+                var warning: String? = null
+                if (smart) llm.understand(text, quick).fold({ understood = it }, { warning = it.message ?: it.javaClass.simpleName })
+                if (understood.isOnlyCommand) {
+                    run(understood.command!!)
+                    mutable.update { it.copy(working = false) }
+                    return@launch
+                }
+                intent = understood
+                managed.clear(); playedThisRun.clear()
+                mutable.value = AiDjState(active = true, working = true, request = text, session = 0, error = warning?.let { "On-device AI: $it" })
+                session(first = true, number = 1)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            }
+        }
     }
 
     /** The control words the DJ understands: it presses the player's buttons for the listener. */
@@ -129,31 +150,33 @@ class AiDj(
 
     private fun next(first: Boolean) {
         if (job?.isActive == true) return
-        val request = mutable.value.request
         val number = mutable.value.session + 1
         mutable.update { it.copy(working = true, error = null) }
-        job = scope.launch {
-            try {
-                val tracks = withContext(Dispatchers.IO) { pickSession(request, number) }
-                if (tracks.isEmpty()) throw IllegalStateException("No song of the session could be found.")
-                tracks.forEach { managed += it.id; playedThisRun += "${it.title} - ${it.subtitle}" }
-                graceUntil = System.currentTimeMillis() + 5_000
-                if (first) playQueue(tracks) else player.addToQueue(tracks)
-                mutable.update { it.copy(working = false, session = number, picked = tracks.map { t -> "${t.title} · ${t.subtitle}" }) }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                // The music goes on as it is; the DJ tries again when asked or at the next session.
-                retryAt = System.currentTimeMillis() + 30_000
-                mutable.update { it.copy(working = false, error = failure.message ?: failure.javaClass.simpleName, active = it.active && !first) }
-            }
+        job = scope.launch { session(first, number) }
+    }
+
+    private suspend fun session(first: Boolean, number: Int) {
+        val request = mutable.value.request
+        try {
+            val tracks = withContext(Dispatchers.IO) { pickSession(request, number) }
+            if (tracks.isEmpty()) throw IllegalStateException("No song of the session could be found.")
+            tracks.forEach { managed += it.id; playedThisRun += "${it.title} - ${it.subtitle}" }
+            graceUntil = System.currentTimeMillis() + 5_000
+            if (first) playQueue(tracks) else player.addToQueue(tracks)
+            mutable.update { it.copy(working = false, session = number, picked = tracks.map { t -> "${t.title} · ${t.subtitle}" }) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // The music goes on as it is; the DJ tries again when asked or at the next session.
+            retryAt = System.currentTimeMillis() + 30_000
+            mutable.update { it.copy(working = false, error = failure.message ?: failure.javaClass.simpleName, active = it.active && !first) }
         }
     }
 
     private fun pickSession(request: String, number: Int): List<Music> {
-        val rules = { picker.pick(RequestParser.parse(request), managed.toSet(), SESSION_SIZE) }
-        // With a key the model reads the request freely; without one, or when it fails, the rules do.
-        if (!config.ready) return rules().also { mutable.update { s -> s.copy(note = "") } }
+        val rules = { picker.pick(intent, managed.toSet(), SESSION_SIZE).also { mutable.update { s -> s.copy(note = intent.summary()) } } }
+        // With a key the cloud model reads the request freely; without one, or when it fails, the filters do.
+        if (!config.ready) return rules()
         return runCatching { pickWithModel(request, number) }.getOrNull()?.takeIf { it.size >= 2 } ?: rules()
     }
 
