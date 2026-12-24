@@ -23,6 +23,13 @@
     <string name="action_save">Enregistrer</string>
     <string name="settings_storage_title">Stockage en cache</string>
     <string name="settings_storage_subtitle">Pochettes, paroles et téléchargements</string>
+    <string name="clear_cache_title">Vider le cache</string>
+    <string name="clear_cache_subtitle">Pochettes, morceaux écoutés et pages de la bibliothèque. Votre historique est conservé.</string>
+    <string name="clear_cache_description">Choisissez ce qu\'il faut vider. Tout est retéléchargé en cas de besoin.</string>
+    <string name="clear_cache_action">Vider (%s)</string>
+    <string name="clear_cache_confirm">%s seront libérés. Les pochettes et les morceaux sont rechargés quand vous en avez besoin.</string>
+    <string name="clear_cache_kept">Jamais vidé ici : historique et statistiques d\'écoute, morceaux téléchargés, playlists, paroles enregistrées et modèle d\'IA.</string>
+    <string name="clear_cache_done">Cache vidé</string>
     <string name="settings_player_theme_album">Pochette</string>
     <string name="settings_player_theme_app">Thème de l’application</string>
     <string name="settings_carousel_none">Sans aperçu</string>
@@ -212,6 +219,8 @@
     <string name="shelf_style_grid">Grille</string>
     <string name="shelf_style_list">Liste</string>
     <string name="shelf_style_pills">Pastilles</string>
+    <string name="shelf_style_rows">Trois lignes</string>
+    <string name="shelf_style_compact">Compact</string>
     <string name="shelf_style_collage">Collage</string>
     <string name="shelf_style_card">Carte</string>
     <string name="shelf_items">Éléments</string>

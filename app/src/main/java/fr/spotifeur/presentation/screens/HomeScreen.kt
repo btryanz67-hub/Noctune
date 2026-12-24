@@ -172,6 +172,10 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
     val moodLabels = NoctuneMood.entries.associateWith { stringResource(it.labelRes) }
     val history by model.listeningHistory.entries.collectAsStateWithLifecycle()
     val streak = remember(history) { noctuneStreak(history.map { it.playedAt }) }
+    // The songs listened to last, from the listening history rather than from this session only.
+    val recentlyListened = remember(history) {
+        history.asSequence().map { it.track }.filter { it.kind == MusicKind.Track }.distinctBy { it.id }.take(50).toList()
+    }
     val quickPicks = remember(pins, recent, youTubeHome) {
         (pins + recent + youTubeHome).filter { it.kind == MusicKind.Track }.distinctBy { it.id }.take(8)
     }
@@ -294,7 +298,7 @@ fun HomeScreen(model: SpotifeurModel, navController: NavHostController, paddingV
                             HomeShelf.TRENDING -> trending to { homeTab = 1; scope.launch { listState.scrollToItem(0) }; Unit }
                             HomeShelf.INDONESIA -> indonesia to null
                             HomeShelf.GENRES -> world to null
-                            HomeShelf.RECENT -> recent to null
+                            HomeShelf.RECENT -> recentlyListened to null
                             HomeShelf.DOWNLOADS -> downloads.values.filter { it.isComplete }.map { it.collection.item } to openTab(fr.spotifeur.data.model.LibraryTabId.DOWNLOADS)
                             HomeShelf.LIKED -> emptyList<Music>() to null
                             HomeShelf.PLAYLISTS -> (multi + youTubePlaylists + content?.playlists.orEmpty()) to openTab(fr.spotifeur.data.model.LibraryTabId.PLAYLISTS)

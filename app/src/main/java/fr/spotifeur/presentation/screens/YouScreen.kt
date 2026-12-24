@@ -59,7 +59,7 @@ fun YouScreen(model: SpotifeurModel, navController: NavHostController, paddingVa
     val google by model.youTubeAccount.collectAsStateWithLifecycle()
     val discovery by model.discovery.collectAsStateWithLifecycle()
     var aiDjOpen by remember { mutableStateOf(false) }
-    if (aiDjOpen) fr.noctune.ai.AiDjSheet(model.aiDj, model.aiDjConfig) { aiDjOpen = false }
+    if (aiDjOpen) fr.noctune.ai.AiDjChat(model.aiDj, model.aiDjConfig) { aiDjOpen = false }
     Column(
         modifier = Modifier
             .fillMaxSize()

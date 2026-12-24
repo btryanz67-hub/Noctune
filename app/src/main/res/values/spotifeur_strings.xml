@@ -23,6 +23,13 @@
     <string name="action_save">Save</string>
     <string name="settings_storage_title">Cached storage</string>
     <string name="settings_storage_subtitle">Artwork, lyrics and downloads</string>
+    <string name="clear_cache_title">Clear cache</string>
+    <string name="clear_cache_subtitle">Covers, songs heard and library pages. Your history is kept.</string>
+    <string name="clear_cache_description">Choose what to clear. All of it is downloaded again when needed.</string>
+    <string name="clear_cache_action">Clear (%s)</string>
+    <string name="clear_cache_confirm">%s will be freed. The covers and songs are loaded again when you need them.</string>
+    <string name="clear_cache_kept">Never cleared here: listening history and statistics, downloaded songs, playlists, saved lyrics and the AI model.</string>
+    <string name="clear_cache_done">Cache cleared</string>
     <string name="settings_player_theme_album">Album art</string>
     <string name="settings_player_theme_app">App theme</string>
     <string name="settings_carousel_none">No preview</string>
@@ -212,6 +219,8 @@
     <string name="shelf_style_grid">Grid</string>
     <string name="shelf_style_list">List</string>
     <string name="shelf_style_pills">Pills</string>
+    <string name="shelf_style_rows">Three rows</string>
+    <string name="shelf_style_compact">Compact</string>
     <string name="shelf_style_collage">Collage</string>
     <string name="shelf_style_card">Card</string>
     <string name="shelf_items">Items</string>

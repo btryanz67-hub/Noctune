@@ -13,10 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import fr.spotifeur.data.Music
 import fr.spotifeur.data.MusicKind
@@ -142,6 +147,44 @@ internal fun ShelfListRow(item: Music, ui: PlayerViewModel, onClick: () -> Unit,
     }
 }
 
+private val RowsCellHeight = 64.dp
+private val RowsGap = 8.dp
+
+/** One song of the three-row shelf: small cover, title and artist, on the blurred cover; sized to sit in a grid cell. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ShelfRowCell(item: Music, ui: PlayerViewModel, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(modifier.height(RowsCellHeight).clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
+        BlurredCover(item.imageUrl)
+        Row(Modifier.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Cover(item, ui, MaterialTheme.colorScheme.surfaceContainerHighest,
+                if (item.kind == MusicKind.Artist) CircleShape else RoundedCornerShape(16.dp), Modifier.size(50.dp))
+            CardTexts(item, false, Modifier.weight(1f).padding(horizontal = 12.dp))
+        }
+    }
+}
+
+/** A small song line without any background: cover, title, artist. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CompactSongRow(item: Music, ui: PlayerViewModel, modifier: Modifier, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Row(
+        modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Cover(item, ui, MaterialTheme.colorScheme.surfaceContainerHighest, RoundedCornerShape(10.dp), Modifier.size(44.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                item.subtitle.ifBlank { item.kind.label }, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /** Lays out a shelf's items in the chosen [style]. Pills are drawn by the caller. */
 @Composable
 internal fun ShelfItems(
@@ -167,6 +210,34 @@ internal fun ShelfItems(
                     row.forEach { item -> ShelfCoverCard(item, ui, Modifier.weight(1f), { onClick(item) }, { onLongClick(item) }) }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
+            }
+        }
+        ShelfStyle.ROWS -> {
+            // Three songs per column, the columns running off to the right; the next column peeks in at the edge.
+            val rows = minOf(3, items.size).coerceAtLeast(1)
+            val cellWidth = (LocalConfiguration.current.screenWidthDp * 0.84f).dp.coerceIn(240.dp, 360.dp)
+            LazyHorizontalGrid(
+                rows = GridCells.Fixed(rows),
+                modifier = Modifier.fillMaxWidth().height(RowsCellHeight * rows + RowsGap * (rows - 1)),
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(RowsGap),
+            ) {
+                gridItems(items, key = Music::id, contentType = { it.kind }) { item ->
+                    ShelfRowCell(item, ui, Modifier.width(cellWidth), { onClick(item) }, { onLongClick(item) })
+                }
+            }
+        }
+        ShelfStyle.COMPACT -> {
+            // The first half of the songs down the left column, the rest down the right one: 12 songs make 6 and 6.
+            val columns = items.chunked(maxOf((items.size + 1) / 2, 1))
+            Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                columns.forEach { column ->
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        column.forEach { item -> CompactSongRow(item, ui, Modifier.fillMaxWidth(), { onClick(item) }, { onLongClick(item) }) }
+                    }
+                }
+                if (columns.size == 1) Spacer(Modifier.weight(1f))
             }
         }
         ShelfStyle.LIST -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

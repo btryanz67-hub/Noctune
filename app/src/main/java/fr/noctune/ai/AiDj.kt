@@ -1,6 +1,7 @@
 package fr.noctune.ai
 
 import android.content.Context
+import fr.spotifeur.R
 import fr.spotifeur.data.ListeningHistoryStore
 import fr.spotifeur.data.ListeningTimeStore
 import fr.spotifeur.data.Music
@@ -48,15 +49,24 @@ class AiDjConfig(context: Context) {
     }
 }
 
+/** One line of the conversation with the DJ: what the listener typed, or what the DJ answers (with its songs). */
+data class ChatMessage(
+    val id: Long,
+    val fromUser: Boolean,
+    val text: String,
+    val songs: List<String> = emptyList(),
+    val isError: Boolean = false,
+)
+
 /** What the AI DJ screen shows. */
 data class AiDjState(
     val active: Boolean = false,
     val working: Boolean = false,
     val request: String = "",
     val session: Int = 0,
+    /** What the DJ is doing right now, shown while it works. */
     val note: String = "",
-    val picked: List<String> = emptyList(),
-    val error: String? = null,
+    val messages: List<ChatMessage> = emptyList(),
 )
 
 /**
@@ -85,6 +95,11 @@ class AiDj(
     private var retryAt = 0L
     /** What the listener asked for, read once at the start and kept for every following session. */
     private var intent = Intent()
+    private var nextId = 0L
+
+    private fun hear(text: String) = mutable.update { it.copy(messages = it.messages + ChatMessage(nextId++, true, text)) }
+    private fun say(text: String, songs: List<String> = emptyList(), error: Boolean = false) =
+        mutable.update { it.copy(messages = it.messages + ChatMessage(nextId++, false, text, songs, error)) }
 
     init {
         scope.launch {
@@ -95,7 +110,7 @@ class AiDj(
                 // The listener started something of their own: the DJ steps aside.
                 val now = System.currentTimeMillis()
                 if (now < graceUntil) return@collect
-                if (current.id !in managed) { stop(); return@collect }
+                if (current.id !in managed) { halt(R.string.ai_dj_stepped_aside); return@collect }
                 if (playback.playing && playback.index >= playback.queue.size - 1 && now >= retryAt) next(first = false)
             }
         }
@@ -105,53 +120,70 @@ class AiDj(
         val text = request.trim()
         if (text.isBlank()) return
         config.lastRequest = text
+        hear(text)
         val quick = RequestParser.parse(text)
         if (quick.isOnlyCommand) { run(quick.command!!); return }
         job?.cancel()
         val smart = llm.enabled
-        mutable.update { it.copy(working = true, error = null, request = text, note = if (smart) context.getString(fr.spotifeur.R.string.ai_dj_reading) else "") }
+        mutable.update { it.copy(working = true, request = text, note = if (smart) context.getString(R.string.ai_dj_reading) else "") }
         job = scope.launch {
-            try {
-                var understood = quick
-                var warning: String? = null
-                if (smart) llm.understand(text, quick).fold({ understood = it }, { warning = it.message ?: it.javaClass.simpleName })
-                if (understood.isOnlyCommand) {
-                    run(understood.command!!)
-                    mutable.update { it.copy(working = false) }
-                    return@launch
-                }
-                intent = understood
-                managed.clear(); playedThisRun.clear()
-                mutable.value = AiDjState(active = true, working = true, request = text, session = 0, error = warning?.let { "On-device AI: $it" })
-                session(first = true, number = 1)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
+            var understood = quick
+            if (smart) llm.understand(text, quick).fold(
+                { understood = it },
+                { say(context.getString(R.string.ai_dj_local_unread, it.message ?: it.javaClass.simpleName), error = true) },
+            )
+            if (understood.isOnlyCommand) {
+                run(understood.command!!)
+                mutable.update { it.copy(working = false, note = "") }
+                return@launch
             }
+            intent = understood
+            managed.clear(); playedThisRun.clear()
+            mutable.update { it.copy(active = true, working = true, session = 0, note = "") }
+            session(first = true, number = 1)
         }
     }
 
     /** The control words the DJ understands: it presses the player's buttons for the listener. */
     private fun run(command: Command) {
-        when (command) {
-            Command.SKIP -> player.next()
-            Command.PAUSE -> player.pause()
-            Command.RESUME -> if (!player.state.value.playing) player.toggle()
-            Command.VOLUME_UP, Command.VOLUME_DOWN -> (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager)
-                .adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (command == Command.VOLUME_UP) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
-            Command.STOP -> stop()
+        val answer = when (command) {
+            Command.SKIP -> { player.next(); R.string.ai_dj_cmd_skip }
+            Command.PAUSE -> { player.pause(); R.string.ai_dj_cmd_pause }
+            Command.RESUME -> { if (!player.state.value.playing) player.toggle(); R.string.ai_dj_cmd_resume }
+            Command.VOLUME_UP, Command.VOLUME_DOWN -> {
+                val up = command == Command.VOLUME_UP
+                (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).adjustStreamVolume(
+                    android.media.AudioManager.STREAM_MUSIC,
+                    if (up) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER,
+                    android.media.AudioManager.FLAG_SHOW_UI,
+                )
+                if (up) R.string.ai_dj_cmd_volume_up else R.string.ai_dj_cmd_volume_down
+            }
+            Command.STOP -> { stop(); return }
         }
-        mutable.update { it.copy(note = command.name.lowercase().replace('_', ' '), error = null) }
+        say(context.getString(answer))
     }
 
-    fun stop() {
+    /** Stops managing the music; what plays goes on. */
+    fun stop() = halt(R.string.ai_dj_stopped)
+
+    private fun halt(message: Int) {
+        val was = mutable.value.active || mutable.value.working
         job?.cancel()
-        mutable.update { it.copy(active = false, working = false) }
+        mutable.update { it.copy(active = false, working = false, note = "") }
+        if (was) say(context.getString(message))
+    }
+
+    /** A new conversation: the old lines go, the DJ stops managing the queue, the music itself is left alone. */
+    fun clearChat() {
+        job?.cancel()
+        mutable.value = AiDjState()
     }
 
     private fun next(first: Boolean) {
         if (job?.isActive == true) return
         val number = mutable.value.session + 1
-        mutable.update { it.copy(working = true, error = null) }
+        mutable.update { it.copy(working = true) }
         job = scope.launch { session(first, number) }
     }
 
@@ -163,13 +195,16 @@ class AiDj(
             tracks.forEach { managed += it.id; playedThisRun += "${it.title} - ${it.subtitle}" }
             graceUntil = System.currentTimeMillis() + 5_000
             if (first) playQueue(tracks) else player.addToQueue(tracks)
-            mutable.update { it.copy(working = false, session = number, picked = tracks.map { t -> "${t.title} · ${t.subtitle}" }) }
+            val note = mutable.value.note
+            mutable.update { it.copy(working = false, session = number, note = "") }
+            say(context.getString(R.string.ai_dj_session, number) + if (note.isNotBlank()) " · $note" else "", tracks.map { t -> "${t.title} · ${t.subtitle}" })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             // The music goes on as it is; the DJ tries again when asked or at the next session.
             retryAt = System.currentTimeMillis() + 30_000
-            mutable.update { it.copy(working = false, error = failure.message ?: failure.javaClass.simpleName, active = it.active && !first) }
+            mutable.update { it.copy(working = false, note = "", active = it.active && !first) }
+            say(failure.message ?: failure.javaClass.simpleName, error = true)
         }
     }
 

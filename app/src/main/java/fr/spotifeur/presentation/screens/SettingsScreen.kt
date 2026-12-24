@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -174,6 +175,7 @@ fun SettingsScreen(model: SpotifeurModel, navController: NavHostController) {
         CategoryRow(stringResource(R.string.settings_category_behavior_title), stringResource(R.string.settings_category_behavior_subtitle), Icons.Rounded.TouchApp) { open("behavior") }
         CategoryRow(stringResource(R.string.settings_category_equalizer_title), stringResource(R.string.settings_category_equalizer_subtitle), Icons.Rounded.GraphicEq) { navController.navigateSafely(Screen.Equalizer.route) }
         CategoryRow(stringResource(R.string.settings_storage_title), stringResource(R.string.settings_storage_subtitle), Icons.Rounded.Storage) { open("storage") }
+        CategoryRow(stringResource(R.string.clear_cache_title), stringResource(R.string.clear_cache_subtitle), Icons.Rounded.CleaningServices) { open("clear_cache") }
         CategoryRow(stringResource(R.string.settings_category_backup_title), stringResource(R.string.settings_category_backup_subtitle), Icons.Rounded.Backup) { open("backup") }
         val discovery by model.discovery.collectAsStateWithLifecycle()
         val google by model.youTubeAccount.collectAsStateWithLifecycle()
@@ -201,6 +203,7 @@ fun SettingsCategoryScreen(model: SpotifeurModel, navController: NavHostControll
         "behavior" -> BehaviorSettings(model, navController)
         "storage" -> StorageSettings(model, navController)
         "audio_cache" -> AudioCacheScreen(model, navController)
+        "clear_cache" -> ClearCacheSettings(model, navController)
         "backup" -> BackupSettings(model, navController)
         "account" -> AccountSettings(model, navController)
         "home" -> HomeSettings(model, navController)
@@ -493,6 +496,69 @@ private fun StorageSettings(model: SpotifeurModel, navController: NavHostControl
     }
 }
 
+/**
+ * Clears what the app can download again: covers, the songs heard recently and the stored library pages. Each kind is
+ * chosen on its own. The listening history and its statistics, downloads, playlists and saved lyrics are never touched.
+ */
+@Composable
+private fun ClearCacheSettings(model: SpotifeurModel, navController: NavHostController) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var revision by remember { mutableStateOf(0) }
+    var imageBytes by remember { mutableLongStateOf(0L) }
+    var audioBytes by remember { mutableLongStateOf(0L) }
+    var libraryBytes by remember { mutableLongStateOf(0L) }
+    var clearImages by remember { mutableStateOf(true) }
+    var clearAudio by remember { mutableStateOf(true) }
+    var clearLibrary by remember { mutableStateOf(true) }
+    var confirm by remember { mutableStateOf(false) }
+    LaunchedEffect(revision) {
+        imageBytes = withContext(Dispatchers.IO) { context.imageLoader.diskCache?.size ?: 0L }
+        audioBytes = withContext(Dispatchers.IO) { model.ui.audioCacheBytes() }
+        libraryBytes = withContext(Dispatchers.IO) { model.ui.catalogBytes() }
+    }
+    val total = (if (clearImages) imageBytes else 0L) + (if (clearAudio) audioBytes else 0L) + (if (clearLibrary) libraryBytes else 0L)
+    val done = stringResource(R.string.clear_cache_done)
+    SettingsScaffold(stringResource(R.string.clear_cache_title), navController) {
+        Text(stringResource(R.string.clear_cache_description), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
+        SwitchSettingItem(stringResource(R.string.settings_cache_images_title), formatSize(imageBytes), clearImages, { clearImages = it },
+            leadingIcon = { Icon(Icons.Rounded.Image, null, tint = MaterialTheme.colorScheme.secondary) })
+        SwitchSettingItem(stringResource(R.string.audio_cache_title), formatSize(audioBytes), clearAudio, { clearAudio = it },
+            leadingIcon = { Icon(Icons.Rounded.LibraryMusic, null, tint = MaterialTheme.colorScheme.secondary) })
+        SwitchSettingItem(stringResource(R.string.catalog_cache_title), formatSize(libraryBytes), clearLibrary, { clearLibrary = it },
+            leadingIcon = { Icon(Icons.Rounded.CloudOff, null, tint = MaterialTheme.colorScheme.secondary) })
+        androidx.compose.material3.Button(
+            onClick = { confirm = true },
+            enabled = (clearImages || clearAudio || clearLibrary),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.clear_cache_action, formatSize(total))) }
+        Text(stringResource(R.string.clear_cache_kept), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp))
+    }
+    if (confirm) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirm = false },
+        title = { Text(stringResource(R.string.clear_cache_title)) },
+        text = { Text(stringResource(R.string.clear_cache_confirm, formatSize(total))) },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = {
+                confirm = false
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        if (clearImages) context.imageLoader.diskCache?.clear()
+                        if (clearAudio) model.ui.clearAudioCache()
+                        if (clearLibrary) model.ui.clearCatalog()
+                    }
+                    if (clearImages) context.imageLoader.memoryCache?.clear()
+                    revision++
+                    Toast.makeText(context, done, Toast.LENGTH_SHORT).show()
+                }
+            }) { Text(stringResource(R.string.common_clear)) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
 @Composable
 private fun DiagnosticsSettings(model: SpotifeurModel, navController: NavHostController) {
     val context = LocalContext.current
@@ -656,6 +722,8 @@ private fun styleName(style: fr.spotifeur.data.preferences.ShelfStyle): String =
     fr.spotifeur.data.preferences.ShelfStyle.GRID -> R.string.shelf_style_grid
     fr.spotifeur.data.preferences.ShelfStyle.LIST -> R.string.shelf_style_list
     fr.spotifeur.data.preferences.ShelfStyle.PILLS -> R.string.shelf_style_pills
+    fr.spotifeur.data.preferences.ShelfStyle.ROWS -> R.string.shelf_style_rows
+    fr.spotifeur.data.preferences.ShelfStyle.COMPACT -> R.string.shelf_style_compact
     fr.spotifeur.data.preferences.ShelfStyle.COLLAGE -> R.string.shelf_style_collage
     fr.spotifeur.data.preferences.ShelfStyle.CARD -> R.string.shelf_style_card
 })
