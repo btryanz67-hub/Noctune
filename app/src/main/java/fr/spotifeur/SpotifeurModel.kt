@@ -120,7 +120,7 @@ class SpotifeurModel(private val app: Application) : AndroidViewModel(app) {
     private val listeningTimer = fr.spotifeur.data.ListeningTimer(listeningTime)
     val aiDjConfig = fr.noctune.ai.AiDjConfig(app)
     val aiDj by lazy {
-        fr.noctune.ai.AiDj(viewModelScope, aiDjConfig, player, listeningHistory, listeningTime) { tracks ->
+        fr.noctune.ai.AiDj(app, viewModelScope, aiDjConfig, player, listeningHistory, listeningTime) { tracks ->
             ui.playSongs(tracks.map { it.toSong() }, tracks.first().toSong(), "AI DJ")
         }
     }

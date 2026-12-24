@@ -65,6 +65,7 @@ data class AiDjState(
  * listened through and what was skipped meanwhile.
  */
 class AiDj(
+    private val context: Context,
     private val scope: CoroutineScope,
     private val config: AiDjConfig,
     private val player: SpotifyPlayer,
@@ -72,6 +73,7 @@ class AiDj(
     private val time: ListeningTimeStore,
     private val playQueue: (List<Music>) -> Unit,
 ) {
+    private val picker = RulePicker(history, time)
     private val mutable = MutableStateFlow(AiDjState())
     val state: StateFlow<AiDjState> = mutable.asStateFlow()
     private var job: Job? = null
@@ -100,9 +102,24 @@ class AiDj(
         val text = request.trim()
         if (text.isBlank()) return
         config.lastRequest = text
+        val intent = RequestParser.parse(text)
+        if (intent.isOnlyCommand) { run(intent.command!!); return }
         managed.clear(); playedThisRun.clear()
         mutable.value = AiDjState(active = true, working = true, request = text, session = 0)
         next(first = true)
+    }
+
+    /** The control words the DJ understands: it presses the player's buttons for the listener. */
+    private fun run(command: Command) {
+        when (command) {
+            Command.SKIP -> player.next()
+            Command.PAUSE -> player.pause()
+            Command.RESUME -> if (!player.state.value.playing) player.toggle()
+            Command.VOLUME_UP, Command.VOLUME_DOWN -> (context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager)
+                .adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, if (command == Command.VOLUME_UP) android.media.AudioManager.ADJUST_RAISE else android.media.AudioManager.ADJUST_LOWER, android.media.AudioManager.FLAG_SHOW_UI)
+            Command.STOP -> stop()
+        }
+        mutable.update { it.copy(note = command.name.lowercase().replace('_', ' '), error = null) }
     }
 
     fun stop() {
@@ -134,6 +151,13 @@ class AiDj(
     }
 
     private fun pickSession(request: String, number: Int): List<Music> {
+        val rules = { picker.pick(RequestParser.parse(request), managed.toSet(), SESSION_SIZE) }
+        // With a key the model reads the request freely; without one, or when it fails, the rules do.
+        if (!config.ready) return rules().also { mutable.update { s -> s.copy(note = "") } }
+        return runCatching { pickWithModel(request, number) }.getOrNull()?.takeIf { it.size >= 2 } ?: rules()
+    }
+
+    private fun pickWithModel(request: String, number: Int): List<Music> {
         val reply = JSONObject(extractJson(chat(SYSTEM_PROMPT, userPrompt(request, number))))
         mutable.update { it.copy(note = reply.optString("note")) }
         val songs = reply.optJSONArray("songs") ?: JSONArray()

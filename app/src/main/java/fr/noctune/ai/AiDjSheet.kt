@@ -41,7 +41,7 @@ fun AiDjSheet(dj: AiDj, config: AiDjConfig, onDismiss: () -> Unit) {
     var model by remember { mutableStateOf(config.model) }
     var url by remember { mutableStateOf(config.baseUrl) }
     var request by remember { mutableStateOf(config.lastRequest) }
-    var settingsOpen by remember { mutableStateOf(!config.ready) }
+    var settingsOpen by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -57,7 +57,7 @@ fun AiDjSheet(dj: AiDj, config: AiDjConfig, onDismiss: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = { config.apiKey = key; config.model = model; config.baseUrl = url; dj.start(request) },
-                    enabled = request.isNotBlank() && key.isNotBlank() && !state.working,
+                    enabled = request.isNotBlank() && !state.working,
                 ) { Text(stringResource(if (state.active) R.string.ai_dj_restart else R.string.ai_dj_start)) }
                 if (state.active) OutlinedButton(onClick = { dj.stop() }) { Text(stringResource(R.string.ai_dj_stop)) }
                 if (state.working) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
