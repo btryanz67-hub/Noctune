@@ -24,19 +24,32 @@ class StatsCalculatorTest {
         assertEquals(5, StatsCalculator.streak(days, 23).totalDays)
     }
 
-    @Test fun rangesUseTheDailyLogAndFallBackToPlays() {
+    @Test fun rangesUseTheDailyLogAndTheOlderTotals() {
         val a = track("a", "Maroon 5, Katy Perry", "Overexposed")
         val b = track("b", "Katy Perry", "Teenage Dream")
         val entries = listOf(entry(a, 100), entry(b, 100), entry(a, 90))
         val daily = mapOf(100L to mapOf("a" to DayStat(120_000, 2), "b" to DayStat(10_000, 0)))
-        val stats = StatsCalculator.compute(entries, daily, fromDay = 95, toDay = 100, zone = zone)
+        // Track a was listened to for 400 s in total and completed 4 times: 280 s and 2 plays predate the log.
+        val totals = mapOf("a" to 400_000L)
+        val completed = mapOf("a" to 4)
+        val stats = StatsCalculator.compute(entries, daily, 95, 100, zone, totals, completed)
         assertEquals(listOf("a"), stats.songs.map { it.key })          // b was barely listened to
         assertEquals(2, stats.totalPlays)
-        assertEquals(listOf("Maroon 5", "Katy Perry").toSet(), stats.artists.map { it.name }.toSet())
-        // Day 90 has no log: its play counts once.
-        val all = StatsCalculator.compute(entries, daily, null, 100, zone)
-        assertEquals(3, all.totalPlays)
+        assertEquals(120_000L, stats.totalMs)
+        assertEquals(setOf("Maroon 5", "Katy Perry"), stats.artists.map { it.name }.toSet())
+        val all = StatsCalculator.compute(entries, daily, null, 100, zone, totals, completed)
+        assertEquals(4, all.totalPlays)
+        assertEquals(400_000L, all.totalMs)
         assertEquals(2, all.activeDays)
-        assertTrue(all.albums.any { it.name == "Overexposed" && it.plays == 3 })
+        assertTrue(all.albums.any { it.name == "Overexposed" && it.plays == 4 })
+    }
+
+    @Test fun aTrackThatWasOnlyTappedAddsNothing() {
+        val long = track("long", "Lofi", "")
+        val entries = listOf(entry(long, 50), entry(long, 51))
+        val stats = StatsCalculator.compute(entries, emptyMap(), null, 60, zone)   // no time, no completed play
+        assertTrue(stats.isEmpty)
+        assertEquals(0, stats.totalMs)
+        assertTrue(StatsCalculator.activeDays(entries, emptyMap(), zone).isEmpty())
     }
 }

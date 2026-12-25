@@ -65,22 +65,62 @@ import fr.spotifeur.SpotifeurModel
 import fr.spotifeur.data.DayStat
 import fr.spotifeur.data.HistoryEntry
 import fr.spotifeur.data.Music
+import fr.spotifeur.data.MusicKind
+import fr.spotifeur.presentation.navigation.openMusic
+import androidx.compose.ui.unit.sp
 import fr.spotifeur.data.model.toSong
 import fr.spotifeur.presentation.components.SmartImage
 import fr.spotifeur.presentation.navigation.Screen
 import fr.spotifeur.ui.theme.GoogleSansRounded
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 
 /** What the statistics are made from: every recorded play and the per-day log of what was really listened to. */
-internal class StatsSource(val entries: List<HistoryEntry>, val daily: Map<Long, Map<String, DayStat>>)
+internal class StatsSource(
+    val entries: List<HistoryEntry>,
+    val daily: Map<Long, Map<String, DayStat>>,
+    val totals: Map<String, Long>,
+    val completed: Map<String, Int>,
+)
 
 internal suspend fun loadStatsSource(model: SpotifeurModel): StatsSource {
     val daily = withContext(Dispatchers.IO) { model.listeningTime.dailySnapshot() }
     val entries = runCatching { model.fullListeningHistory() }.getOrElse { model.listeningHistory.entries.value }
-    return StatsSource(entries, daily)
+    return StatsSource(entries, daily, model.listeningTime.totals.value, model.listeningTime.completed.value)
+}
+
+/**
+ * Opens the real album or artist page behind a ranked entry, found through its top track. When there is none (a
+ * single, an upload, a local file) the tracks are played instead and a toast says so.
+ */
+internal fun openRanked(
+    model: SpotifeurModel,
+    navController: NavHostController,
+    item: Ranked,
+    kind: MusicKind,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    val ui = model.ui
+    scope.launch {
+        val related = withContext(Dispatchers.IO) { runCatching { model.trackRelations(item.tracks.first()) }.getOrDefault(emptyList()) }
+        val target = if (kind == MusicKind.Album) {
+            related.firstOrNull { it.kind == MusicKind.Album }
+        } else {
+            val artists = related.filter { it.kind == MusicKind.Artist }
+            artists.firstOrNull { it.title.equals(item.name, ignoreCase = true) } ?: artists.singleOrNull()
+        }
+        if (target != null) {
+            navController.openMusic(ui, target)
+        } else {
+            val context = navController.context
+            ui.sendToast(context.getString(if (kind == MusicKind.Album) R.string.album_not_found else R.string.artist_not_found))
+            val songs = item.tracks.map { it.toSong() }
+            songs.firstOrNull()?.let { ui.playSongs(songs, it, item.name) }
+        }
+    }
 }
 
 private enum class Range(val days: Long?, val label: Int) {
@@ -101,6 +141,7 @@ internal fun StatsScreen(model: SpotifeurModel, navController: NavHostController
     val zone = remember { ZoneId.systemDefault() }
     val today = remember { LocalDate.now(zone).toEpochDay() }
     val ui = model.ui
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val title = stringResource(R.string.stats_title)
 
     Scaffold(
@@ -116,12 +157,12 @@ internal fun StatsScreen(model: SpotifeurModel, navController: NavHostController
             Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
             return@Scaffold
         }
-        val streak = remember(loaded) { StatsCalculator.streak(StatsCalculator.activeDays(loaded.entries, loaded.daily, zone), today) }
+        val streak = remember(loaded) { StatsCalculator.streak(StatsCalculator.activeDays(loaded.entries, loaded.daily, zone, loaded.totals, loaded.completed), today) }
         val stats = remember(loaded, range) {
-            StatsCalculator.compute(loaded.entries, loaded.daily, range.days?.let { today - it + 1 }, today, zone)
+            StatsCalculator.compute(loaded.entries, loaded.daily, range.days?.let { today - it + 1 }, today, zone, loaded.totals, loaded.completed)
         }
-        val week = remember(loaded) { StatsCalculator.compute(loaded.entries, loaded.daily, today - 6, today, zone) }
-        val month = remember(loaded) { StatsCalculator.compute(loaded.entries, loaded.daily, today - 29, today, zone) }
+        val week = remember(loaded) { StatsCalculator.compute(loaded.entries, loaded.daily, today - 6, today, zone, loaded.totals, loaded.completed) }
+        val month = remember(loaded) { StatsCalculator.compute(loaded.entries, loaded.daily, today - 29, today, zone, loaded.totals, loaded.completed) }
         fun playAll(tracks: List<Music>, name: String) {
             val songs = tracks.map { it.toSong() }
             songs.firstOrNull()?.let { ui.playSongs(songs, it, name) }
@@ -180,12 +221,12 @@ internal fun StatsScreen(model: SpotifeurModel, navController: NavHostController
                 }
                 item(key = "artists") {
                     Section(title = pluralStringResource(R.plurals.stats_artists_header, stats.artists.size, stats.artists.size)) {
-                        RankedRow(stats.artists.take(20), round = true) { playAll(it.tracks, it.name) }
+                        RankedRow(stats.artists.take(20), round = true) { openRanked(model, navController, it, MusicKind.Artist, scope) }
                     }
                 }
                 if (stats.albums.isNotEmpty()) item(key = "albums") {
                     Section(title = pluralStringResource(R.plurals.stats_albums_header, stats.albums.size, stats.albums.size)) {
-                        RankedRow(stats.albums.take(20), round = false) { playAll(it.tracks, it.name) }
+                        RankedRow(stats.albums.take(20), round = false) { openRanked(model, navController, it, MusicKind.Album, scope) }
                     }
                 }
             }
@@ -320,8 +361,8 @@ private fun StatCard(image: String?, caption: String, title: String, subtitle: S
             shape = if (round) RoundedCornerShape(66.dp) else RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().aspectRatio(1f).background(MaterialTheme.colorScheme.surfaceContainerHighest, if (round) CircleShape else RoundedCornerShape(16.dp)),
         )
-        Text(caption + title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(caption + title, style = MaterialTheme.typography.titleSmall, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

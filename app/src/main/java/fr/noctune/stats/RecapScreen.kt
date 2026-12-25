@@ -56,6 +56,7 @@ internal fun RecapScreen(model: SpotifeurModel, navController: NavHostController
     val todayDate = remember { LocalDate.now(zone) }
     val year = todayDate.year
     val ui = model.ui
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     val title = stringResource(R.string.recap_title, year)
     Scaffold(
         topBar = {
@@ -71,9 +72,9 @@ internal fun RecapScreen(model: SpotifeurModel, navController: NavHostController
             return@Scaffold
         }
         val stats = remember(loaded) {
-            StatsCalculator.compute(loaded.entries, loaded.daily, LocalDate.of(year, 1, 1).toEpochDay(), todayDate.toEpochDay(), zone)
+            StatsCalculator.compute(loaded.entries, loaded.daily, LocalDate.of(year, 1, 1).toEpochDay(), todayDate.toEpochDay(), zone, loaded.totals, loaded.completed)
         }
-        val streak = remember(loaded) { StatsCalculator.streak(StatsCalculator.activeDays(loaded.entries, loaded.daily, zone), todayDate.toEpochDay()) }
+        val streak = remember(loaded) { StatsCalculator.streak(StatsCalculator.activeDays(loaded.entries, loaded.daily, zone, loaded.totals, loaded.completed), todayDate.toEpochDay()) }
         if (stats.isEmpty) {
             Box(Modifier.fillMaxSize().padding(inner).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(stringResource(R.string.recap_empty), style = MaterialTheme.typography.bodyLarge)
@@ -109,11 +110,11 @@ internal fun RecapScreen(model: SpotifeurModel, navController: NavHostController
             }
             item(key = "artists_title") { Heading(stringResource(R.string.recap_top_artists)) }
             items(stats.artists.take(5).size, key = { "artist:${stats.artists[it].key}" }) { index ->
-                RecapRow(index + 1, stats.artists[index], round = true) { play(stats.artists[index]) }
+                RecapRow(index + 1, stats.artists[index], round = true) { openRanked(model, navController, stats.artists[index], fr.spotifeur.data.MusicKind.Artist, scope) }
             }
             stats.albums.firstOrNull()?.let { album ->
                 item(key = "album_title") { Heading(stringResource(R.string.recap_top_album)) }
-                item(key = "album") { RecapRow(1, album, round = false) { play(album) } }
+                item(key = "album") { RecapRow(1, album, round = false) { openRanked(model, navController, album, fr.spotifeur.data.MusicKind.Album, scope) } }
             }
         }
     }

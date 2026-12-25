@@ -32,16 +32,53 @@ class Stats(
 class Streak(val current: Int, val longest: Int, val totalDays: Int, val playedToday: Boolean)
 
 object StatsCalculator {
-    /** Days before the per-day log existed have no time, so each recorded play counts once, as long as the track. */
-    private const val FALLBACK_MS = 180_000L
     private const val MIN_LISTENED_MS = 30_000L
 
     fun epochDay(millis: Long, zone: ZoneId): Long = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().toEpochDay()
 
+    /** What was really listened to on a day before the per-day log existed, shared out between that day's plays. */
+    private class Legacy(val day: Long, val id: String, val ms: Long, val plays: Int)
+
+    /**
+     * Before the per-day log, only the total time and plays per track were kept. That total, minus what the log
+     * already holds, belongs to the days of the recorded plays the log does not cover; a track that was only
+     * tapped (nothing listened) has none, so it adds nothing.
+     */
+    private fun legacy(
+        entries: List<HistoryEntry>,
+        daily: Map<Long, Map<String, DayStat>>,
+        totals: Map<String, Long>,
+        completed: Map<String, Int>,
+        zone: ZoneId,
+    ): List<Legacy> {
+        val loggedMs = HashMap<String, Long>()
+        val loggedPlays = HashMap<String, Int>()
+        for (tracks in daily.values) for ((id, stat) in tracks) {
+            loggedMs.merge(id, stat.ms, Long::plus)
+            loggedPlays.merge(id, stat.plays, Int::plus)
+        }
+        val result = ArrayList<Legacy>()
+        val byTrack = entries.filter { epochDay(it.playedAt, zone) !in daily }.groupBy { it.track.id }
+        for ((id, list) in byTrack) {
+            val ms = ((totals[id] ?: 0L) - (loggedMs[id] ?: 0L)).coerceAtLeast(0)
+            val plays = ((completed[id] ?: 0) - (loggedPlays[id] ?: 0)).coerceAtLeast(0)
+            if (ms < MIN_LISTENED_MS && plays == 0) continue
+            list.forEachIndexed { i, entry ->
+                val n = list.size
+                result += Legacy(
+                    epochDay(entry.playedAt, zone), id,
+                    ms / n + if (i == 0) ms % n else 0,
+                    plays / n + if (i == 0) plays % n else 0,
+                )
+            }
+        }
+        return result
+    }
+
     /**
      * Statistics for the days from [fromDay] (null: everything) to [toDay], both epoch days.
      * [daily] is the log of what was really listened to; [entries] are the plays, newest first, used for the track
-     * details and for the days the log does not cover.
+     * details and for the days the log does not cover (see [legacy]).
      */
     fun compute(
         entries: List<HistoryEntry>,
@@ -49,6 +86,8 @@ object StatsCalculator {
         fromDay: Long?,
         toDay: Long,
         zone: ZoneId,
+        totals: Map<String, Long> = emptyMap(),
+        completed: Map<String, Int> = emptyMap(),
     ): Stats {
         val meta = HashMap<String, Music>()
         for (entry in entries) meta.putIfAbsent(entry.track.id, entry.track)
@@ -66,17 +105,19 @@ object StatsCalculator {
                 days += day
             }
         }
-        for (entry in entries) {
-            val day = epochDay(entry.playedAt, zone)
-            if (!inRange(day) || day in daily) continue
-            val id = entry.track.id
-            plays.merge(id, 1, Int::plus)
-            time.merge(id, entry.track.durationMs.toLong().takeIf { it > 0 } ?: FALLBACK_MS, Long::plus)
-            days += day
+        for (share in legacy(entries, daily, totals, completed, zone)) {
+            if (!inRange(share.day) || meta[share.id] == null) continue
+            plays.merge(share.id, share.plays, Int::plus)
+            time.merge(share.id, share.ms, Long::plus)
+            days += share.day
         }
 
         val tracks = plays.keys.union(time.keys).mapNotNull { id ->
-            meta[id]?.let { Ranked(id, it.title, it.subtitle, it.imageUrl, plays[id] ?: 0, time[id] ?: 0L, listOf(it)) }
+            val music = meta[id] ?: return@mapNotNull null
+            val heard = plays[id] ?: 0
+            val ms = time[id] ?: 0L
+            if (heard == 0 && ms < MIN_LISTENED_MS) return@mapNotNull null   // only tapped
+            Ranked(id, music.title, music.subtitle, music.imageUrl, heard.coerceAtLeast(1), ms, listOf(music))
         }.sortedWith(rankOrder)
 
         fun group(keyOf: (Music) -> List<String>, subtitleOf: (Music) -> String): List<Ranked> {
@@ -89,8 +130,8 @@ object StatsCalculator {
         }
 
         return Stats(
-            totalMs = time.values.sum(),
-            totalPlays = plays.values.sum(),
+            totalMs = tracks.sumOf { it.ms },
+            totalPlays = tracks.sumOf { it.plays },
             activeDays = days.size,
             songs = tracks,
             artists = group({ artistsOf(it.subtitle) }, { "" }),
@@ -104,11 +145,17 @@ object StatsCalculator {
     fun artistsOf(subtitle: String): List<String> =
         subtitle.split(", ").map(String::trim).filter(String::isNotEmpty).distinct()
 
-    /** The days with a listening, from the per-day log and from the recorded plays. */
-    fun activeDays(entries: List<HistoryEntry>, daily: Map<Long, Map<String, DayStat>>, zone: ZoneId): Set<Long> {
+    /** The days with a real listening: from the per-day log and from the days before it (see [legacy]). */
+    fun activeDays(
+        entries: List<HistoryEntry>,
+        daily: Map<Long, Map<String, DayStat>>,
+        zone: ZoneId,
+        totals: Map<String, Long> = emptyMap(),
+        completed: Map<String, Int> = emptyMap(),
+    ): Set<Long> {
         val days = HashSet<Long>()
         for ((day, tracks) in daily) if (tracks.values.any { it.plays > 0 || it.ms >= MIN_LISTENED_MS }) days += day
-        for (entry in entries) days += epochDay(entry.playedAt, zone)
+        for (share in legacy(entries, daily, totals, completed, zone)) days += share.day
         return days
     }
 
