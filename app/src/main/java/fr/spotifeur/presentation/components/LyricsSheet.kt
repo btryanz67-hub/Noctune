@@ -1682,6 +1682,8 @@ fun LyricLineRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 sanitizedWordClusters.forEach { cluster ->
+                    // The syllables of one word stay together: no gap between them and no line break inside the word.
+                    Row {
                     cluster.words.forEachIndexed { clusterOffset, word ->
                         val wordIndex = cluster.startIndex + clusterOffset
                         key("${line.time}_${word.time}_${word.word}_$wordIndex") {
@@ -1698,6 +1700,7 @@ fun LyricLineRow(
                                 unhighlightedColor = unhighlightedColor
                             )
                         }
+                    }
                     }
                 }
             }
