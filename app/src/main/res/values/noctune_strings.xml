@@ -147,4 +147,59 @@
     <string name="island_accessibility_description">Only used to draw the Dynamic Island above other windows. It does not read your screen or what you type.</string>
     <string name="settings_island_handle_title">Edge handle</string>
     <string name="settings_island_handle_subtitle">While the island is hidden with the status bar, a thin bar stays at the top edge. Pull down from it to bring the island back for a few seconds</string>
+
+    <!-- Statistics and recap (You tab) -->
+    <string name="stats_title">Statistics</string>
+    <string name="recap_title">Your %d recap</string>
+    <string name="recap_subtitle">Your top songs and artists</string>
+    <string name="recap_listened">Time listened this year</string>
+    <string name="recap_plays">plays</string>
+    <string name="recap_days">days</string>
+    <string name="recap_top_songs">Top songs</string>
+    <string name="recap_top_artists">Top artists</string>
+    <string name="recap_top_album">Top album</string>
+    <string name="recap_empty">Listen to some music and your recap will fill in.</string>
+    <string name="stats_streak_days">days in a row</string>
+    <string name="stats_streak_start">Play a song to start your streak.</string>
+    <string name="stats_streak_keep">Play a song today to keep your streak.</string>
+    <string name="stats_streak_ok">You listened today. See you tomorrow!</string>
+    <string name="stats_streak_to_next">%1$s · %2$d days to go</string>
+    <string name="stats_level_none">No streak</string>
+    <string name="stats_level_spark">Spark</string>
+    <string name="stats_level_flame">Flame</string>
+    <string name="stats_level_blaze">Blaze</string>
+    <string name="stats_level_inferno">Inferno</string>
+    <string name="stats_level_supernova">Supernova</string>
+    <string name="stats_longest">Longest</string>
+    <string name="stats_total_days">Total days</string>
+    <string name="stats_share">Share</string>
+    <string name="stats_share_text">I\'m on a %d-day listening streak on Noctune!</string>
+    <string name="stats_range_week">1 week</string>
+    <string name="stats_range_month">1 month</string>
+    <string name="stats_range_quarter">3 months</string>
+    <string name="stats_range_year">1 year</string>
+    <string name="stats_range_all">All time</string>
+    <string name="stats_summary">%1$d plays · %2$s · %3$d days</string>
+    <string name="stats_playlists">Playlists</string>
+    <string name="stats_top_week">Top of the week</string>
+    <string name="stats_top_month">Top of the month</string>
+    <string name="stats_play_all">Play all</string>
+    <string name="stats_item_info">%1$d× · %2$s</string>
+    <string name="stats_empty">Nothing to show yet. Play some music and come back.</string>
+    <plurals name="stats_songs_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="stats_songs_header">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="stats_artists_header">
+        <item quantity="one">%d artist</item>
+        <item quantity="other">%d artists</item>
+    </plurals>
+    <plurals name="stats_albums_header">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
 </resources>

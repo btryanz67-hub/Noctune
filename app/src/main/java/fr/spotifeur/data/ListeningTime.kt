@@ -7,6 +7,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.io.File
+import java.time.LocalDate
+
+/** The time in ms and the plays heard through for one track on one day. */
+data class DayStat(val ms: Long, val plays: Int)
 
 /**
  * What was really listened to, per track, stored on the device only: the time in ms the player was playing it, and
@@ -22,6 +26,21 @@ class ListeningTimeStore(context: Context) {
     val completed: StateFlow<Map<String, Int>> = mutablePlays.asStateFlow()
     private var loaded = false
     private var dirty = false
+    private val daysFile = File(context.applicationContext.filesDir, "listening-days.json")
+    /** What was listened to on each day (epoch day, device time zone): per track, the time in ms and the plays heard through. */
+    private val days = HashMap<Long, HashMap<String, LongArray>>()
+    private var daysDirty = false
+
+    /** A copy of the per-day log, for the statistics screen. Call it off the main thread. */
+    @Synchronized fun dailySnapshot(): Map<Long, Map<String, DayStat>> {
+        load()
+        return days.mapValues { (_, tracks) -> tracks.mapValues { (_, v) -> DayStat(v[0], v[1].toInt()) } }
+    }
+
+    private fun today(): Long = LocalDate.now().toEpochDay()
+
+    private fun dayEntry(trackId: String): LongArray =
+        days.getOrPut(today()) { HashMap() }.getOrPut(trackId) { LongArray(2) }
 
     /** Reads the file once. Call it off the main thread. */
     @Synchronized fun load() {
@@ -36,6 +55,18 @@ class ListeningTimeStore(context: Context) {
                     (count?.keys()?.asSequence()?.associateWith { count.getInt(it) } ?: emptyMap())
             } else json.keys().asSequence().associateWith { json.getLong(it) } to emptyMap()  // the first version: time only
         }.getOrDefault(emptyMap<String, Long>() to emptyMap())
+        runCatching {
+            val json = JSONObject(daysFile.readText()).getJSONObject("d")
+            for (day in json.keys()) {
+                val tracks = json.getJSONObject(day)
+                val target = days.getOrPut(day.toLong()) { HashMap() }
+                for (id in tracks.keys()) {
+                    val pair = tracks.getJSONArray(id)
+                    val entry = target.getOrPut(id) { LongArray(2) }
+                    entry[0] += pair.getLong(0); entry[1] += pair.getLong(1)
+                }
+            }
+        }
         // What was counted before the file was read is kept.
         mutableTime.value = (time.keys + mutableTime.value.keys).associateWith { (time[it] ?: 0L) + (mutableTime.value[it] ?: 0L) }
         mutablePlays.value = (plays.keys + mutablePlays.value.keys).associateWith { (plays[it] ?: 0) + (mutablePlays.value[it] ?: 0) }
@@ -44,17 +75,32 @@ class ListeningTimeStore(context: Context) {
     @Synchronized fun addTime(trackId: String, ms: Long) {
         if (ms <= 0) return
         mutableTime.value = mutableTime.value + (trackId to ((mutableTime.value[trackId] ?: 0L) + ms))
-        dirty = true
+        dayEntry(trackId)[0] += ms
+        dirty = true; daysDirty = true
     }
 
     @Synchronized fun addPlay(trackId: String) {
         mutablePlays.value = mutablePlays.value + (trackId to ((mutablePlays.value[trackId] ?: 0) + 1))
-        dirty = true
+        dayEntry(trackId)[1] += 1
+        dirty = true; daysDirty = true
     }
 
     /** Writes what was added since the last call. */
     @Synchronized fun flush() {
-        if (!dirty || !loaded) return
+        if (!loaded) return
+        if (daysDirty) {
+            daysDirty = false
+            runCatching {
+                val all = JSONObject()
+                for ((day, tracks) in days) {
+                    val one = JSONObject()
+                    for ((id, v) in tracks) one.put(id, org.json.JSONArray().put(v[0]).put(v[1]))
+                    all.put(day.toString(), one)
+                }
+                daysFile.writeText(JSONObject().put("v", 1).put("d", all).toString())
+            }
+        }
+        if (!dirty) return
         dirty = false
         runCatching {
             val json = JSONObject().put("v", 2)
@@ -65,9 +111,10 @@ class ListeningTimeStore(context: Context) {
     }
 
     @Synchronized fun clear() {
-        loaded = true; dirty = false
+        loaded = true; dirty = false; daysDirty = false
+        days.clear()
         mutableTime.value = emptyMap(); mutablePlays.value = emptyMap()
-        file.delete()
+        file.delete(); daysFile.delete()
     }
 }
 

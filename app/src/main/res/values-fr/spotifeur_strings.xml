@@ -267,7 +267,7 @@
     <string name="history_yesterday">Hier</string>
     <string name="history_empty">Les titres écoutés dans Spotifeur, et ceux que Spotify signale depuis vos autres applications, apparaissent ici.</string>
     <string name="history_clear">Effacer l’historique de Spotifeur</string>
-    <string name="history_clear_message">Supprime les écoutes enregistrées sur cet appareil. L’historique de Spotify n’est pas modifié.</string>
+    <string name="history_clear_message">Supprime les écoutes et les statistiques enregistrées sur cet appareil. L’historique de Spotify n’est pas modifié.</string>
     <string name="history_clear_confirm">Effacer</string>
     <string name="login_optional">Facultatif</string>
     <!-- Compte Google et playlists YouTube Music -->

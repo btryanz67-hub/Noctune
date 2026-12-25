@@ -553,10 +553,19 @@ private fun BandSlidersSection(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
         ),
-        shape = RoundedCornerShape(24.dp)
+        shape = RoundedCornerShape(28.dp)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 16.dp),
+            modifier = Modifier
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isEnabled) 0.45f else 0.15f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(
@@ -696,56 +705,67 @@ private fun BandSlidersSection(
                     )
                 }
                 EqualizerViewMode.SLIDERS -> {
-                    val pagerState = rememberPagerState(pageCount = { 2 })
-
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier.fillMaxWidth()
-                    ) { page ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(270.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            val start = page * 5
-                            val end = minOf(start + 5, bandLevels.size)
-
-                            for (index in start until end) {
-                                val level = bandLevels.getOrElse(index) { 0 }
-                                VerticalBandSlider(
-                                    frequency = frequencies.getOrElse(index) { "${index * 1000}Hz" },
-                                    level = level,
-                                    isEnabled = isEnabled,
-                                    onLevelChanged = { newLevel -> onBandLevelChanged(index, newLevel) }
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // Page Indicator
+                    // The response curve follows the sliders, then every band on one row.
+                    ResponseCurve(
+                        levels = bandLevels,
+                        enabled = isEnabled,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(76.dp)
+                            .padding(horizontal = 8.dp)
+                    )
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .height(280.dp)
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
-                        repeat(pagerState.pageCount) { iteration ->
-                             val color = if (pagerState.currentPage == iteration) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest
-                            Box(
-                                modifier = Modifier
-                                    .padding(4.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .size(if (pagerState.currentPage == iteration) 10.dp else 8.dp)
+                        bandLevels.forEachIndexed { index, level ->
+                            VerticalBandSlider(
+                                frequency = frequencies.getOrElse(index) { "${index * 1000}Hz" },
+                                level = level,
+                                isEnabled = isEnabled,
+                                modifier = Modifier.weight(1f),
+                                onLevelChanged = { newLevel -> onBandLevelChanged(index, newLevel) }
                             )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** The frequency response drawn as a smooth curve over the ten bands, from -15 to +15. */
+@Composable
+private fun ResponseCurve(levels: List<Int>, enabled: Boolean, modifier: Modifier = Modifier) {
+    val line = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    val grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+    androidx.compose.foundation.Canvas(modifier) {
+        if (levels.size < 2) return@Canvas
+        val w = size.width
+        val h = size.height
+        val stepX = w / levels.size
+        val pad = 8.dp.toPx()
+        fun x(i: Int) = stepX * (i + 0.5f)
+        fun y(level: Int) = h / 2f - (level / 15f) * (h / 2f - pad)
+        drawLine(grid, Offset(0f, h / 2f), Offset(w, h / 2f), strokeWidth = 1.dp.toPx())
+        val curve = Path().apply {
+            moveTo(x(0), y(levels[0]))
+            for (i in 1 until levels.size) {
+                val cx = (x(i - 1) + x(i)) / 2f
+                cubicTo(cx, y(levels[i - 1]), cx, y(levels[i]), x(i), y(levels[i]))
+            }
+        }
+        val area = Path().apply {
+            addPath(curve)
+            lineTo(x(levels.lastIndex), h / 2f)
+            lineTo(x(0), h / 2f)
+            close()
+        }
+        drawPath(area, Brush.verticalGradient(listOf(line.copy(alpha = 0.35f), Color.Transparent)))
+        drawPath(curve, line, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
@@ -897,18 +917,17 @@ private fun VerticalBandSlider(
     frequency: String,
     level: Int,
     isEnabled: Boolean,
+    modifier: Modifier = Modifier,
     onLevelChanged: (Int) -> Unit
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .width(56.dp)
-            .fillMaxHeight()
+        modifier = modifier.fillMaxHeight()
     ) {
         // Level indicator
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(30.dp)
                 .clip(CircleShape)
                 .background(
                     if (isEnabled) MaterialTheme.colorScheme.primaryContainer
@@ -921,7 +940,7 @@ private fun VerticalBandSlider(
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isEnabled) MaterialTheme.colorScheme.onPrimaryContainer
                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp
+                fontSize = 10.sp
             )
         }
         
@@ -935,7 +954,8 @@ private fun VerticalBandSlider(
             enabled = isEnabled,
             modifier = Modifier
                 .weight(1f)
-                .width(40.dp),
+                .width(30.dp),
+            thumbSize = 18.dp,
             activeTrackColor = if (isEnabled) MaterialTheme.colorScheme.primary 
                               else MaterialTheme.colorScheme.onSurfaceVariant,
             inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -950,6 +970,8 @@ private fun VerticalBandSlider(
         Text(
             text = frequency,
             style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            maxLines = 1,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

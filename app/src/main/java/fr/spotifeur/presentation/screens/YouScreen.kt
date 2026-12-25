@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,6 +80,8 @@ fun YouScreen(model: SpotifeurModel, navController: NavHostController, paddingVa
             YouRow(Icons.Rounded.AutoAwesome, stringResource(R.string.ai_dj_title)) { aiDjOpen = true }
             HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             YouRow(Icons.Rounded.History, stringResource(R.string.history_title)) { navController.navigateSafely(Screen.History.route) }
+            HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            YouRow(Icons.Rounded.QueryStats, stringResource(R.string.stats_title)) { navController.navigateSafely(Screen.Stats.route) }
             HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             YouRow(Icons.Rounded.GraphicEq, stringResource(R.string.settings_category_equalizer_title)) { navController.navigateSafely(Screen.Equalizer.route) }
         }

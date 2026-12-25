@@ -267,7 +267,7 @@
     <string name="history_yesterday">Yesterday</string>
     <string name="history_empty">Tracks you play in Spotifeur, and those Spotify reports from your other apps, appear here.</string>
     <string name="history_clear">Clear Spotifeur history</string>
-    <string name="history_clear_message">Removes the plays recorded on this device. Spotify\'s own history is not changed.</string>
+    <string name="history_clear_message">Removes the plays and statistics recorded on this device. Spotify\'s own history is not changed.</string>
     <string name="history_clear_confirm">Clear</string>
     <string name="login_optional">Optional</string>
     <!-- Google account and YouTube Music playlists -->

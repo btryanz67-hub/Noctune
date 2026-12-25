@@ -90,6 +90,8 @@ fun AppNavigation(
         ) { AfterFirstFrame { fr.spotifeur.presentation.screens.YouScreen(model, navController, paddingValues) } }
         composable(Screen.Settings.route) { SettingsScreen(model, navController) }
         composable(Screen.History.route) { fr.spotifeur.presentation.screens.HistoryScreen(model, navController) }
+        composable(Screen.Stats.route) { fr.noctune.stats.StatsScreen(model, navController) }
+        composable(Screen.Recap.route) { fr.noctune.stats.RecapScreen(model, navController) }
         composable(Screen.GoogleSignIn.route) { fr.spotifeur.presentation.screens.GoogleSignInScreen(model, navController) }
         composable(
             Screen.Convert.route,

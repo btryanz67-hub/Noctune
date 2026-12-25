@@ -147,4 +147,59 @@
     <string name="island_accessibility_description">Sert uniquement à dessiner la Dynamic Island au-dessus des autres fenêtres. Elle ne lit pas votre écran ni ce que vous saisissez.</string>
     <string name="settings_island_handle_title">Poignée du bord</string>
     <string name="settings_island_handle_subtitle">Quand l\'île est masquée avec la barre d\'état, une fine barre reste en haut de l\'écran. Tirez vers le bas depuis elle pour faire revenir l\'île quelques secondes</string>
+
+    <!-- Statistics and recap (You tab) -->
+    <string name="stats_title">Statistiques</string>
+    <string name="recap_title">Ton bilan %d</string>
+    <string name="recap_subtitle">Tes titres et artistes préférés</string>
+    <string name="recap_listened">Temps d\'écoute cette année</string>
+    <string name="recap_plays">écoutes</string>
+    <string name="recap_days">jours</string>
+    <string name="recap_top_songs">Titres les plus écoutés</string>
+    <string name="recap_top_artists">Artistes les plus écoutés</string>
+    <string name="recap_top_album">Album le plus écouté</string>
+    <string name="recap_empty">Écoute un peu de musique et ton bilan se remplira.</string>
+    <string name="stats_streak_days">jours d\'affilée</string>
+    <string name="stats_streak_start">Lance un titre pour démarrer ta série.</string>
+    <string name="stats_streak_keep">Lance un titre aujourd\'hui pour garder ta série.</string>
+    <string name="stats_streak_ok">Tu as écouté aujourd\'hui. À demain !</string>
+    <string name="stats_streak_to_next">%1$s · encore %2$d jours</string>
+    <string name="stats_level_none">Aucune série</string>
+    <string name="stats_level_spark">Étincelle</string>
+    <string name="stats_level_flame">Flamme</string>
+    <string name="stats_level_blaze">Brasier</string>
+    <string name="stats_level_inferno">Fournaise</string>
+    <string name="stats_level_supernova">Supernova</string>
+    <string name="stats_longest">Record</string>
+    <string name="stats_total_days">Jours au total</string>
+    <string name="stats_share">Partager</string>
+    <string name="stats_share_text">Je suis sur une série d\'écoute de %d jours sur Noctune !</string>
+    <string name="stats_range_week">1 semaine</string>
+    <string name="stats_range_month">1 mois</string>
+    <string name="stats_range_quarter">3 mois</string>
+    <string name="stats_range_year">1 an</string>
+    <string name="stats_range_all">Tout</string>
+    <string name="stats_summary">%1$d écoutes · %2$s · %3$d jours</string>
+    <string name="stats_playlists">Playlists</string>
+    <string name="stats_top_week">Top de la semaine</string>
+    <string name="stats_top_month">Top du mois</string>
+    <string name="stats_play_all">Tout lire</string>
+    <string name="stats_item_info">%1$d× · %2$s</string>
+    <string name="stats_empty">Rien à afficher pour l\'instant. Écoute de la musique et reviens.</string>
+    <plurals name="stats_songs_count">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+    <plurals name="stats_songs_header">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+    <plurals name="stats_artists_header">
+        <item quantity="one">%d artiste</item>
+        <item quantity="other">%d artistes</item>
+    </plurals>
+    <plurals name="stats_albums_header">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
 </resources>

@@ -65,8 +65,6 @@ import java.time.format.FormatStyle
 internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostController) {
     val ui = model.ui
     val local by model.listeningHistory.entries.collectAsStateWithLifecycle()
-    val listened by model.listeningTime.totals.collectAsStateWithLifecycle()
-    val completed by model.listeningTime.completed.collectAsStateWithLifecycle()
     val saved by model.favorites.collectAsStateWithLifecycle()
     val stable by ui.stablePlayerState.collectAsStateWithLifecycle()
     var entries by remember { mutableStateOf<List<HistoryEntry>?>(null) }
@@ -82,23 +80,8 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
         catch (_: Exception) { entries = local }
         finally { refreshing = false }
     }
-    var view by rememberSaveable { mutableIntStateOf(VIEW_TIMELINE) }
     val timeline = entries.orEmpty()
-    // The tracks with how many times they were heard through and how long they were really listened to (the time
-    // the player was playing). Both are counted from the version that added them on.
-    val stats = remember(timeline, listened, completed, view) {
-        timeline.groupBy { it.track.id }.values.map { opened ->
-            val track = opened.first().track
-            TrackStat(track, completed[track.id] ?: 0, listened[track.id] ?: 0L)
-        }.let { all ->
-            if (view == VIEW_MINUTES) all.filter { it.listenedMs > 0 }.sortedByDescending { it.listenedMs }
-            else all.filter { it.plays > 0 }.sortedWith(compareByDescending<TrackStat> { it.plays }.thenByDescending { it.listenedMs })
-        }
-    }
-    val list = if (view == VIEW_TIMELINE) timeline else emptyList()
-    val songs = remember(timeline, stats, view, saved) {
-        if (view == VIEW_TIMELINE) timeline.map { it.track.toSong(it.track.id in saved) } else stats.map { it.track.toSong(it.track.id in saved) }
-    }
+    val songs = remember(timeline, saved) { timeline.map { it.track.toSong(it.track.id in saved) } }
     val title = stringResource(R.string.history_title)
     val today = stringResource(R.string.history_today)
     val yesterday = stringResource(R.string.history_yesterday)
@@ -135,64 +118,20 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
         },
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(VIEW_TIMELINE to R.string.history_view_timeline, VIEW_PLAYS to R.string.history_view_plays, VIEW_MINUTES to R.string.history_view_minutes).forEach { (mode, label) ->
-                FilterChip(selected = view == mode, onClick = { view = mode }, label = { Text(stringResource(label)) })
-            }
-        }
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = { revision++ }, modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
                 entries == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ContainedLoadingIndicator() }
                 timeline.isEmpty() -> Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
                     Text(stringResource(R.string.history_empty), style = MaterialTheme.typography.bodyLarge)
                 }
-                view != VIEW_TIMELINE -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 120.dp),
-                    verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
-                ) {
-                    item(key = "history_summary") {
-                        Text(
-                            stringResource(R.string.history_summary, completed.values.sum(), formatListened(listened.values.sum())),
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp, bottom = 8.dp),
-                        )
-                    }
-                    if (stats.isEmpty()) item(key = "history_stats_empty") {
-                        Text(stringResource(R.string.history_stats_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(4.dp))
-                    }
-                    itemsIndexed(stats, key = { _, stat -> "stat:${stat.track.id}" }) { index, stat ->
-                        val song = songs[index]
-                        val current = stable.currentSong?.id == song.id
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (view == VIEW_PLAYS) stringResource(R.string.history_stat_plays, stat.plays) else formatListened(stat.listenedMs),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1, softWrap = false,
-                                modifier = Modifier.width(72.dp),
-                            )
-                            EnhancedSongListItem(
-                                modifier = Modifier.weight(1f),
-                                song = song,
-                                isPlaying = current && stable.isPlaying,
-                                isCurrentSong = current,
-                                showSourceBadge = true,
-                                onMoreOptionsClick = { selected = it },
-                                onLongPress = { selected = song },
-                                onClick = { ui.playSongs(songs, song, title) },
-                            )
-                        }
-                    }
-                }
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 120.dp),
                     verticalArrangement = Arrangement.spacedBy(fr.spotifeur.presentation.components.listSpacing()),
                 ) {
-                    itemsIndexed(list, key = { index, entry -> "$index:${entry.playedAt}:${entry.track.id}" }) { index, entry ->
+                    itemsIndexed(timeline, key = { index, entry -> "$index:${entry.playedAt}:${entry.track.id}" }) { index, entry ->
                         val day = dayOf(entry)
-                        if (index == 0 || dayOf(list[index - 1]) != day) Text(
+                        if (index == 0 || dayOf(timeline[index - 1]) != day) Text(
                             dayLabel(day), style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = if (index == 0) 4.dp else 16.dp, bottom = 4.dp),
                         )
@@ -231,20 +170,4 @@ internal fun HistoryScreen(model: SpotifeurModel, navController: NavHostControll
         confirmButton = { TextButton(onClick = { clearing = false; scope.launch(kotlinx.coroutines.Dispatchers.IO) { model.listeningHistory.clear(); model.listeningTime.clear() } }) { Text(stringResource(R.string.history_clear_confirm)) } },
         dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(android.R.string.cancel)) } },
     )
-}
-
-
-private const val VIEW_TIMELINE = 0
-private const val VIEW_PLAYS = 1
-private const val VIEW_MINUTES = 2
-
-private class TrackStat(val track: fr.spotifeur.data.Music, val plays: Int, val listenedMs: Long)
-
-/** "48 min", or "3 h 05 min" from an hour on. */
-@Composable
-private fun formatListened(ms: Long): String {
-    val minutes = ms / 60_000
-    if (ms < 60_000) return stringResource(R.string.history_stat_under_minute)
-    return if (minutes < 60) stringResource(R.string.history_stat_minutes, minutes.toInt())
-    else stringResource(R.string.history_stat_hours, (minutes / 60).toInt(), (minutes % 60).toInt())
 }

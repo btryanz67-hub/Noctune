@@ -12,6 +12,8 @@ sealed class Screen(val route: String) {
     object Settings : Screen("settings")
     object Equalizer : Screen("equalizer")
     object History : Screen("history")
+    object Stats : Screen("stats")
+    object Recap : Screen("recap")
     object GoogleSignIn : Screen("google_sign_in")
     object Convert : Screen("convert/{playlistId}/{target}") {
         fun createRoute(playlistId: String, target: String) = "convert/${URLEncoder.encode(playlistId, "UTF-8")}/$target"
