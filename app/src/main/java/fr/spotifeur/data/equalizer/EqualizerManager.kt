@@ -27,6 +27,7 @@ class EqualizerManager {
         private const val MIN_LEVEL = -15
         private const val MAX_LEVEL = 15
         private const val MAX_LOUDNESS_GAIN_MB = 1000
+        private val UI_BAND_HZ = listOf(31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
     }
     
     private var equalizer: Equalizer? = null
@@ -538,10 +539,16 @@ class EqualizerManager {
         _loudnessEnhancerEnabled.value = loudnessEnabled
         _loudnessEnhancerStrength.value = loudnessStrength.coerceIn(0, MAX_LOUDNESS_GAIN_MB)
         
-        val preset = if (presetName == "custom") {
-            EqualizerPreset.custom(customBands)
-        } else {
-            EqualizerPreset.fromName(presetName)
+        val preset = when (presetName) {
+            "custom" -> EqualizerPreset.custom(customBands)
+            else -> EqualizerPreset.ALL_PRESETS.find { it.name == presetName }
+                // A saved user preset: its bands were stored as the custom bands when it was picked.
+                ?: EqualizerPreset(
+                    name = presetName,
+                    displayName = presetName,
+                    bandLevels = customBands,
+                    isCustom = true
+                )
         }
         
         _currentPresetName.value = preset.name
@@ -600,45 +607,52 @@ class EqualizerManager {
     }
     
     private fun applyBandLevels(levels: List<Int>) {
-        val eq = equalizer ?: return
+        val eq = equalizerOrNull() ?: return
         val deviceBandCount = eq.numberOfBands.toInt()
-        
         if (deviceBandCount <= 0) return
-        
-        // Map UI bands (10) to device bands (typically 5)
-        // If device has fewer bands than UI, we need to average/map appropriately
-        val uiBandCount = levels.size
-        
-        if (deviceBandCount >= uiBandCount) {
-            // Device has same or more bands than UI - apply directly
-            levels.forEachIndexed { index, level ->
-                applyBandLevelDirect(index, level)
+
+        if (deviceBandCount >= levels.size) {
+            // Device has as many bands as the UI (or more): apply directly.
+            levels.forEachIndexed { index, level -> applyBandLevelDirect(index, level) }
+            return
+        }
+
+        // The device has fewer bands (usually 5) than the UI (10). Map by frequency so that
+        // every slider is audible: each device band blends the average of the UI bands it
+        // covers with the value interpolated (on a log scale) at its centre frequency.
+        val uiFreqs = UI_BAND_HZ
+        for (deviceBand in 0 until deviceBandCount) {
+            val centerHz = try { eq.getCenterFreq(deviceBand.toShort()) / 1000.0 } catch (e: Exception) { 0.0 }
+            val range = try { eq.getBandFreqRange(deviceBand.toShort()) } catch (e: Exception) { null }
+            if (centerHz <= 0.0) {
+                applyBandLevelDirect(deviceBand, levels.getOrElse(deviceBand * levels.size / deviceBandCount) { 0 })
+                continue
             }
-        } else {
-            // Device has fewer bands than UI - map UI bands to device bands
-            // Calculate how many UI bands map to each device band
-            val ratio = uiBandCount.toFloat() / deviceBandCount.toFloat()
-            
-            for (deviceBand in 0 until deviceBandCount) {
-                // Calculate which UI bands this device band covers
-                val startUiBand = (deviceBand * ratio).toInt()
-                val endUiBand = ((deviceBand + 1) * ratio).toInt().coerceAtMost(uiBandCount)
-                
-                // Average the UI band levels for this device band
-                var sum = 0
-                var count = 0
-                for (uiBand in startUiBand until endUiBand) {
-                    if (uiBand < levels.size) {
-                        sum += levels[uiBand]
-                        count++
-                    }
+            val lowHz = (range?.getOrNull(0) ?: 0) / 1000.0
+            val highHz = (range?.getOrNull(1) ?: Int.MAX_VALUE) / 1000.0
+            val inside = levels.indices.filter { i ->
+                i < uiFreqs.size && uiFreqs[i] >= lowHz && uiFreqs[i] < highHz
+            }
+            val average = if (inside.isNotEmpty()) inside.map { levels[it] }.average() else null
+
+            val logCenter = kotlin.math.ln(centerHz)
+            val upper = uiFreqs.indices.firstOrNull { it < levels.size && uiFreqs[it] >= centerHz }
+            val interpolated = when {
+                upper == null -> levels.last().toDouble()
+                upper == 0 -> levels[0].toDouble()
+                else -> {
+                    val lo = upper - 1
+                    val t = (logCenter - kotlin.math.ln(uiFreqs[lo])) /
+                        (kotlin.math.ln(uiFreqs[upper]) - kotlin.math.ln(uiFreqs[lo]))
+                    levels[lo] * (1 - t) + levels[upper] * t
                 }
-                
-                val averageLevel = if (count > 0) sum / count else 0
-                applyBandLevelDirect(deviceBand, averageLevel)
             }
+            val blended = if (average != null) (average + interpolated) / 2.0 else interpolated
+            applyBandLevelDirect(deviceBand, Math.round(blended).toInt().coerceIn(MIN_LEVEL, MAX_LEVEL))
         }
     }
+
+    private fun equalizerOrNull(): Equalizer? = equalizer
     
     private fun applyBandLevelDirect(bandIndex: Int, normalizedLevel: Int) {
         val eq = equalizer ?: return

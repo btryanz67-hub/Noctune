@@ -274,19 +274,39 @@ class EqualizerViewModel(context: android.content.Context) : ViewModel() {
     }
     
     fun selectPreset(preset: EqualizerPreset) {
+        // Keep whatever the user was shaping on the Custom tab before leaving it.
+        val leavingCustom = _uiState.value.currentPreset.name == "custom" && preset.name != "custom"
+        val pendingCustom = if (leavingCustom) _uiState.value.bandLevels else null
         persistBandLevelsJob?.cancel()
-        equalizerManager.applyPreset(preset)
-        _uiState.update { current ->
-            current.copy(
-                currentPreset = preset,
-                bandLevels = preset.bandLevels,
-                editingPresetName = null
-            )
-        }
+        if (!_uiState.value.isEnabled) setEnabled(true)
+
         viewModelScope.launch {
-            equalizerPreferencesRepository.setEqualizerPreset(preset.name)
-            if (!preset.isCustom) {
-                equalizerPreferencesRepository.setEqualizerCustomBands(preset.bandLevels)
+            if (pendingCustom != null) {
+                equalizerPreferencesRepository.setEqualizerCustomBands(pendingCustom)
+            }
+            // The generic "Custom" tab carries placeholder zeros: use the saved custom bands.
+            val effective = if (preset.name == "custom") {
+                val bands = if (_uiState.value.currentPreset.name == "custom") {
+                    _uiState.value.bandLevels
+                } else {
+                    equalizerPreferencesRepository.equalizerCustomBandsFlow.first()
+                }
+                EqualizerPreset.custom(bands)
+            } else {
+                preset
+            }
+            equalizerManager.applyPreset(effective)
+            _uiState.update { current ->
+                current.copy(
+                    currentPreset = effective,
+                    bandLevels = effective.bandLevels,
+                    editingPresetName = null
+                )
+            }
+            equalizerPreferencesRepository.setEqualizerPreset(effective.name)
+            // Saved user presets are restored from the custom bands after a restart.
+            if (effective.isCustom) {
+                equalizerPreferencesRepository.setEqualizerCustomBands(effective.bandLevels)
             }
         }
     }
@@ -492,7 +512,9 @@ class EqualizerViewModel(context: android.content.Context) : ViewModel() {
             runCatching {
                 equalizerPreferencesRepository.setEqualizerEnabled(latest.isEnabled)
                 equalizerPreferencesRepository.setEqualizerPreset(latest.currentPreset.name)
-                equalizerPreferencesRepository.setEqualizerCustomBands(equalizerManager.bandLevels.value)
+                if (latest.currentPreset.isCustom) {
+                    equalizerPreferencesRepository.setEqualizerCustomBands(equalizerManager.bandLevels.value)
+                }
                 equalizerPreferencesRepository.setBassBoostEnabled(latest.bassBoostEnabled)
                 equalizerPreferencesRepository.setBassBoostStrength(latest.bassBoostStrength.toInt().coerceIn(0, 1000))
                 equalizerPreferencesRepository.setVirtualizerEnabled(latest.virtualizerEnabled)
