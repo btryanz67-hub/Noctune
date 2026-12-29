@@ -94,6 +94,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // Runs the optional downloaded model of the AI DJ. Not 0.18 or later: their chat template breaks the standard Qwen3 file.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.17.1")
+    // Lets the Google sign-in WebView stop sending the X-Requested-With header that names this app.
+    implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.media3:media3-exoplayer:1.11.1")
     implementation("androidx.media3:media3-exoplayer-hls:1.11.1")
     implementation("androidx.media3:media3-session:1.11.1")
