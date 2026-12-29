@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebSettingsCompat
-import androidx.webkit.WebViewFeature
 import fr.spotifeur.R
 
 /** Where Google sends the result back for Spotify's client. Login5 needs this exact address with a code. */
@@ -131,9 +130,8 @@ internal fun SpotifyGoogleSignIn(onSigned: (code: String?, idToken: String?) -> 
                             .replace(Regex("""Version/\S+\s"""), "")
                         // A WebView tells the site which app it belongs to (X-Requested-With). Google reads that as an
                         // embedded browser and can answer "wrong password" to a correct one, so it is not sent.
-                        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
-                            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
-                        }
+                        // Throws on a WebView too old to have the setting: then the header stays.
+                        runCatching { WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet()) }
                         CookieManager.getInstance().setAcceptCookie(true)
                         // Google's sign-in checks the password through pages on other Google domains: they need their cookies.
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
